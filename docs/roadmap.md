@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 1 implemented on `dev`.** The desktop shell is ready for the first utility. Both tool pages currently describe planned features. No file processing is available yet.
+**Current milestone — Phase 2 implemented on `dev`.** The PDF workspace can preview, edit, merge, extract and split pages. See the [usage guide](../readme.md#pdf-workspace) for supported documents and limitations.
 
-**Next step** — Open a local PDF and display its page thumbnails without changing the source file.
+**Next step** — Check native saving and cancellation on a disconnected Windows machine, then start the test cover sheet generator.
 
 ## Phase 1 · Foundation
 
@@ -17,12 +17,16 @@ Local checks passed on Windows for the frontend tests, TypeScript build, Rust te
 
 ## Phase 2 · PDF workspace
 
-- [ ] Select or drop local PDF files and preview pages using bundled PDF.js.
-- [ ] Track ordered page references, selections, undo and redo in memory.
-- [ ] Rearrange, rotate, duplicate, extract and remove pages.
-- [ ] Bundle qpdf for merging and splitting. Test forms, bookmarks and protected PDFs.
-- [ ] Export new files without overwriting originals. Handle cancellation and clean up temporary files.
-- [ ] Verify the workflow offline using synthetic documents.
+- [x] Select or drop local PDF files and preview pages using bundled PDF.js.
+- [x] Track ordered page references, selections, undo and redo in memory.
+- [x] Rearrange, rotate, duplicate, extract and remove pages.
+- [x] Bundle qpdf for merging and splitting. Test forms, bookmarks and protected PDFs.
+- [x] Export new files without overwriting originals. Handle cancellation and clean up temporary files.
+- [x] Verify synthetic document workflows in Edge with requests outside the local preview server blocked.
+
+PDF.js and qpdf WebAssembly run locally. A short-lived worker prepares each export in memory. Split output is a ZIP of PDFs. Rust opens the native Save dialog and creates a new file exclusively.
+
+The Windows debug executable builds. Edge tests reopen exported documents and check page sizes, rotations and split boundaries. They cover form and password rejection and bookmark warnings. Rust tests verify that existing files survive name collisions. The browser tests use downloads, so native dialog behavior and fully disconnected desktop operation still need manual verification.
 
 ## Phase 3 · Test cover sheets
 

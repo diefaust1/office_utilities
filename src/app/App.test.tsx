@@ -20,10 +20,10 @@ function openPage(route = "/") {
   );
 }
 
-it("opens both planned tools and returns to the dashboard", async () => {
+it("opens the planned tool and returns to the dashboard", async () => {
   const user = userEvent.setup();
   openPage();
-  for (const name of ["PDF workspace", "Test cover sheets"]) {
+  for (const name of ["Test cover sheets"]) {
     await user.click(
       screen.getByRole("link", { name: new RegExp(name + ".*View plans") }),
     );

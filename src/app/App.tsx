@@ -1,4 +1,11 @@
-import { Link, NavLink, Routes, Route, Navigate } from "react-router-dom";
+import {
+  useLocation,
+  Link,
+  NavLink,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,6 +17,8 @@ import {
   Moon,
   type LucideIcon,
 } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+const PdfWorkspace = lazy(() => import("../features/pdf/PdfWorkspace"));
 import logo from "../app-icon.svg";
 import { Button } from "@/shared/components/ui/button";
 import { tools, type Tool } from "./toolRegistry";
@@ -37,7 +46,7 @@ function Dashboard() {
     <>
       <h1>Dashboard</h1>
       <p>Your office tools, all on this device.</p>
-      <h2 className="mt-10 mb-4">Upcoming tools</h2>
+      <h2 className="mt-10 mb-4">Tools</h2>
       <div className="grid min-[940px]:grid-cols-2 gap-5">
         {tools.map((tool) => (
           <Link
@@ -54,7 +63,8 @@ function Dashboard() {
               <h2>{tool.name}</h2>
               <p className="mt-2 mb-6 text-sm">{tool.description}</p>
               <span className="mt-auto flex items-center gap-2 text-sm font-semibold text-primary">
-                View plans <ArrowRight size={16} />
+                {tool.path === "/pdf" ? "Open workspace" : "View plans"}{" "}
+                <ArrowRight size={16} />
               </span>
             </div>
           </Link>
@@ -87,6 +97,11 @@ function Plans({ tool }: { tool: Tool }) {
 }
 const icons = { system: Monitor, light: Sun, dark: Moon };
 export function App() {
+  const active = useLocation().pathname === "/pdf";
+  const [visited, visit] = useState(active);
+  useEffect(() => {
+    if (active) visit(true);
+  }, [active]);
   const { theme, busy, error, save } = useTheme();
   return (
     <div className="shell">
@@ -112,63 +127,73 @@ export function App() {
           </div>
         </div>
       </aside>
-      <main>
+      <main className={active ? "pdf-main" : ""}>
         {error && (
           <p role="alert" className="mb-4">
             {error}
           </p>
         )}
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          {tools.map((t) => (
-            <Route key={t.path} path={t.path} element={<Plans tool={t} />} />
-          ))}
-          <Route
-            path="/settings"
-            element={
-              <>
-                <h1>Settings</h1>
-                <p>Preferences are saved on this device.</p>
-                <section className="card mt-8 p-6">
-                  <h2>Appearance</h2>
-                  <p className="mt-2 text-sm">
-                    Choose a theme or follow your system settings.
-                  </p>
-                  <div
-                    role="group"
-                    aria-label="Theme"
-                    className="flex flex-wrap gap-3 mt-5"
-                  >
-                    {themes.map((t) => {
-                      const Icon = icons[t];
-                      return (
-                        <Button
-                          key={t}
-                          variant={theme === t ? "default" : "outline"}
-                          className="capitalize"
-                          aria-pressed={theme === t}
-                          disabled={busy}
-                          onClick={() => save(t)}
-                        >
-                          <Icon />
-                          {t}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </section>
-                <section className="mt-8">
-                  <h2>Privacy</h2>
-                  <p className="text-sm mt-2">
-                    Only your theme preference is saved. This app has no
-                    accounts, analytics or document history.
-                  </p>
-                </section>
-              </>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<p>Loading workspace…</p>}>
+          <div hidden={!active}>{(visited || active) && <PdfWorkspace />}</div>
+          <Routes>
+            <Route path="/pdf" element={<></>} />
+            <Route path="/" element={<Dashboard />} />
+            {tools
+              .filter((t) => t.path !== "/pdf")
+              .map((t) => (
+                <Route
+                  key={t.path}
+                  path={t.path}
+                  element={<Plans tool={t} />}
+                />
+              ))}
+            <Route
+              path="/settings"
+              element={
+                <>
+                  <h1>Settings</h1>
+                  <p>Preferences are saved on this device.</p>
+                  <section className="card mt-8 p-6">
+                    <h2>Appearance</h2>
+                    <p className="mt-2 text-sm">
+                      Choose a theme or follow your system settings.
+                    </p>
+                    <div
+                      role="group"
+                      aria-label="Theme"
+                      className="flex flex-wrap gap-3 mt-5"
+                    >
+                      {themes.map((t) => {
+                        const Icon = icons[t];
+                        return (
+                          <Button
+                            key={t}
+                            variant={theme === t ? "default" : "outline"}
+                            className="capitalize"
+                            aria-pressed={theme === t}
+                            disabled={busy}
+                            onClick={() => save(t)}
+                          >
+                            <Icon />
+                            {t}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="mt-8">
+                    <h2>Privacy</h2>
+                    <p className="text-sm mt-2">
+                      Only your theme preference is saved. This app has no
+                      accounts, analytics or document history.
+                    </p>
+                  </section>
+                </>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );

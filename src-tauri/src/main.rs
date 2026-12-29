@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod export;
 use office_core::Theme;
 use tauri_plugin_store::StoreExt;
 
@@ -27,7 +28,11 @@ fn set_theme(app: tauri::AppHandle, theme: Theme) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![get_theme, set_theme])
+        .invoke_handler(tauri::generate_handler![
+            get_theme,
+            set_theme,
+            export::save_export
+        ])
         .run(tauri::generate_context!())
         .expect("Could not start Office Utilities");
 }

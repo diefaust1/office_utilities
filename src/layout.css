@@ -139,3 +139,12 @@ button {
     padding: 20px;
   }
 }
+main.pdf-main {
+  max-width: 1450px;
+  padding: clamp(20px, 3vw, 44px);
+}
+.pdf-main button:disabled,
+.pdf-main fieldset:disabled button {
+  opacity: 0.42;
+  cursor: default;
+}
