@@ -1,0 +1,47 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use office_core::Theme;
+use tauri_plugin_store::StoreExt;
+
+const SETTINGS: &str = "preferences.json";
+
+fn decode_theme(value: Option<serde_json::Value>) -> Theme {
+    value
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_theme(app: tauri::AppHandle) -> Result<Theme, String> {
+    let store = app.store(SETTINGS).map_err(|e| e.to_string())?;
+    Ok(decode_theme(store.get("theme")))
+}
+
+#[tauri::command]
+fn set_theme(app: tauri::AppHandle, theme: Theme) -> Result<(), String> {
+    let store = app.store(SETTINGS).map_err(|e| e.to_string())?;
+    store.set("theme", serde_json::json!(theme));
+    store.save().map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .invoke_handler(tauri::generate_handler![get_theme, set_theme])
+        .run(tauri::generate_context!())
+        .expect("Could not start Office Utilities");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn loads_saved_theme_or_defaults_to_system() {
+        assert_eq!(decode_theme(Some(serde_json::json!("dark"))), Theme::Dark);
+        assert_eq!(
+            decode_theme(Some(serde_json::json!("unknown"))),
+            Theme::System
+        );
+        assert_eq!(decode_theme(None), Theme::System);
+    }
+}

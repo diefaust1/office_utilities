@@ -1,0 +1,175 @@
+import { Link, NavLink, Routes, Route, Navigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  LayoutGrid,
+  Settings,
+  ShieldCheck,
+  Monitor,
+  Sun,
+  Moon,
+  type LucideIcon,
+} from "lucide-react";
+import logo from "../app-icon.svg";
+import { Button } from "@/shared/components/ui/button";
+import { tools, type Tool } from "./toolRegistry";
+import { Artwork } from "@/features/dashboard/Artwork";
+import { themes, useTheme } from "@/features/settings/theme";
+
+function NavItem({
+  to,
+  icon: Icon,
+  label,
+}: {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+}) {
+  return (
+    <NavLink end to={to} className="nav">
+      <Icon size={18} />
+      {label}
+    </NavLink>
+  );
+}
+function Dashboard() {
+  return (
+    <>
+      <h1>Dashboard</h1>
+      <p>Your office tools, all on this device.</p>
+      <h2 className="mt-10 mb-4">Upcoming tools</h2>
+      <div className="grid min-[940px]:grid-cols-2 gap-5">
+        {tools.map((tool) => (
+          <Link
+            className="card group flex flex-col overflow-hidden transition hover:-translate-y-1 hover:shadow-md"
+            key={tool.path}
+            to={tool.path}
+          >
+            <div
+              className={tool.path === "/pdf" ? "bg-[#ffe4d5]" : "bg-[#d6efe6]"}
+            >
+              <Artwork pdf={tool.path === "/pdf"} />
+            </div>
+            <div className="flex flex-1 flex-col p-6">
+              <h2>{tool.name}</h2>
+              <p className="mt-2 mb-6 text-sm">{tool.description}</p>
+              <span className="mt-auto flex items-center gap-2 text-sm font-semibold text-primary">
+                View plans <ArrowRight size={16} />
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
+function Plans({ tool }: { tool: Tool }) {
+  return (
+    <>
+      <Button variant="ghost" className="mb-6" asChild>
+        <Link to="/">
+          <ArrowLeft />
+          Dashboard
+        </Link>
+      </Button>
+      <h1>{tool.name}</h1>
+      <p>Planned for phase {tool.phase}. This tool isn't available yet.</p>
+      <section className="card mt-8 p-6">
+        <h2>Planned features</h2>
+        <ul className="mt-4 list-disc space-y-3 pl-5 marker:text-primary">
+          {tool.features.map((feature) => (
+            <li key={feature}>{feature}</li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+const icons = { system: Monitor, light: Sun, dark: Moon };
+export function App() {
+  const { theme, busy, error, save } = useTheme();
+  return (
+    <div className="shell">
+      <aside>
+        <div className="flex items-center gap-2 px-2 mb-10 font-bold tracking-tight text-lg">
+          <img alt="" width="34" src={logo} />
+          Office Utilities
+        </div>
+        <nav aria-label="Workspace">
+          <NavItem to="/" label="Dashboard" icon={LayoutGrid} />
+          <div className="mt-8 mb-2 px-3 text-xs font-semibold tracking-widest uppercase text-muted">
+            Tools
+          </div>
+          {tools.map((t) => (
+            <NavItem key={t.path} to={t.path} label={t.name} icon={t.icon} />
+          ))}
+        </nav>
+        <div className="mt-auto pt-8">
+          <NavItem to="/settings" label="Settings" icon={Settings} />
+          <div className="mt-4 border-t border-line pt-5 px-3 flex items-center gap-2 text-xs font-medium text-primary">
+            <ShieldCheck size={17} />
+            Local processing
+          </div>
+        </div>
+      </aside>
+      <main>
+        {error && (
+          <p role="alert" className="mb-4">
+            {error}
+          </p>
+        )}
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          {tools.map((t) => (
+            <Route key={t.path} path={t.path} element={<Plans tool={t} />} />
+          ))}
+          <Route
+            path="/settings"
+            element={
+              <>
+                <h1>Settings</h1>
+                <p>Preferences are saved on this device.</p>
+                <section className="card mt-8 p-6">
+                  <h2>Appearance</h2>
+                  <p className="mt-2 text-sm">
+                    Choose a theme or follow your system settings.
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Theme"
+                    className="flex flex-wrap gap-3 mt-5"
+                  >
+                    {themes.map((t) => {
+                      const Icon = icons[t];
+                      return (
+                        <Button
+                          key={t}
+                          variant={theme === t ? "default" : "outline"}
+                          className="capitalize"
+                          aria-pressed={theme === t}
+                          disabled={busy}
+                          onClick={() => save(t)}
+                        >
+                          <Icon />
+                          {t}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section className="mt-8">
+                  <h2>Privacy</h2>
+                  <p className="text-sm mt-2">
+                    Only your theme preference is saved. This app has no
+                    accounts, analytics or document history.
+                  </p>
+                </section>
+              </>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
