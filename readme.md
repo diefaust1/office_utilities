@@ -2,7 +2,7 @@
 
 A collection of office tools designed to work without an internet connection.
 
-**Windows quick start** — Open the [bin folder](bin/) and double-click `office-utilities.exe`. For a fresh clone, follow [Run locally](#run-locally) to build the executable first.
+**Windows quick start** — Open the [installation folder](installation/) and double-click `office-utilities.exe`. For a fresh clone, follow [Run locally](#run-locally) to build the executable first.
 
 ## Offline use
 
@@ -69,7 +69,7 @@ npm ci
 npm run build:desktop
 ```
 
-The desktop build refreshes the executable in `bin/`. Close the running app before rebuilding. For development with live reload, use `npm run tauri dev`.
+The desktop build refreshes the executable in `installation/`. Close the running app before rebuilding. For development with live reload, use `npm run tauri dev`.
 
 For a browser preview, run `npm run dev`. This preview uses browser storage. The desktop app saves the theme in its own local preferences file.
 
@@ -81,7 +81,7 @@ cargo test --workspace --locked
 npm run build:desktop
 ```
 
-The last command embeds the frontend in a debug executable and copies it from `target/debug/` to `bin/`. The executable needs the platform webview and runs without a development server.
+The last command embeds the frontend in a debug executable and copies it from `target/debug/` to `installation/`. The executable needs the platform webview and runs without a development server.
 
 After building, run `npm run test:e2e` with Microsoft Edge installed. The tests generate synthetic PDFs, run a local preview server and inspect the exported PDFs and ZIP. They do not operate the desktop Save dialog.
 
