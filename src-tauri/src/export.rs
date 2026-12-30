@@ -27,6 +27,22 @@ pub async fn save_export(request: Request<'_>) -> Result<bool, String> {
     } else {
         return Err("Invalid export data.".into());
     };
+    save_as(data, ext, name).await
+}
+
+#[tauri::command]
+pub async fn save_transcript(text: String, format: String) -> Result<bool, String> {
+    if text.trim().is_empty() {
+        return Err("The transcript is empty.".into());
+    }
+    match format.as_str() {
+        "txt" => save_as(text.as_bytes(), "txt", "dictation.txt").await,
+        "md" => save_as(text.as_bytes(), "md", "dictation.md").await,
+        _ => Err("Choose TXT or Markdown.".into()),
+    }
+}
+
+async fn save_as(data: &[u8], ext: &str, name: &str) -> Result<bool, String> {
     let dest = rfd::AsyncFileDialog::new()
         .set_title("Export to a new file")
         .set_file_name(name)

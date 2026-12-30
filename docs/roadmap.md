@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 3.1 implemented on `dev`.** PDF editing is available. Offline dictation now supports short microphone checks using the multilingual Whisper Small model.
+**Current milestone — Phase 3.2 implemented on `dev`.** Offline dictation supports up to 30 minutes per recording, pause and resume, an editable draft, clipboard copy and UTF-8 exports.
 
-**Next step** — Verify microphone input on physical devices and add the full recording and transcription workflow in 3.2.
+**Next step** — Check physical microphone switching, pause and resume, clipboard access and native saving on a disconnected desktop before adding live transcription.
 
 ## Phase 1 · Foundation
 
@@ -41,9 +41,11 @@ Synthetic speech tests passed in both languages on Windows with the real model. 
 
 ### 3.2 · Transcription
 
-- [ ] Support longer recording sessions, pause, resume and stop.
-- [ ] Provide editable results, clipboard copy and text export.
-- [ ] Verify audio disposal after completion, cancellation and errors.
+- [x] Record up to 30 minutes of speech per take, with pause, resume, stop and discard.
+- [x] Append to a session draft, edit it, copy to the clipboard and export TXT or Markdown.
+- [x] Wipe the app-owned recording buffer on drop, including cancellation and error paths.
+
+Local Whisper Small recognized synthetic English speech beyond the old 30-second limit and a German phrase. Tests also exercised the inference cancellation callback, resampling, automatic stopping with a reduced buffer limit, audio cleanup and editor controls. Physical audio capture and native dialogs have not been tested end to end.
 
 ### 3.3 · Advanced transcription
 

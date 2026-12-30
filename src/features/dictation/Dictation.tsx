@@ -5,13 +5,24 @@ import {
   CheckCircle2,
   FolderOpen,
   Mic,
+  Pause,
+  Play,
+  LoaderCircle,
   RefreshCw,
   Square,
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
-type Status = "idle" | "recording" | "processing" | "discarding";
-export function Dictation() {
+import { Transcript } from "./Transcript";
+import type { Dispatch, SetStateAction } from "react";
+type Status = "paused" | "idle" | "recording" | "processing" | "discarding";
+export function Dictation({
+  text,
+  setText,
+}: {
+  text: string;
+  setText: Dispatch<SetStateAction<string>>;
+}) {
   const desktop = isTauri();
   const [devices, setDevices] = useState<string[]>([]);
   const [device, setDevice] = useState("");
@@ -22,12 +33,13 @@ export function Dictation() {
   const [status, setStatus] = useState<Status>("idle");
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [text, setText] = useState("");
+  const [changing, change] = useState(false);
   const [error, setError] = useState("");
   const [modelError, setModelError] = useState("");
   const recording = useRef(false);
   const busy = status !== "idle";
   const live = status === "recording";
+  const capturing = live || status === "paused";
 
   async function refresh() {
     setError("");
@@ -58,14 +70,19 @@ export function Dictation() {
     void refresh();
     void prepare(false);
     function leave() {
-      if (recording.current) {
-        recording.current = false;
-        setStatus("discarding");
-        void invoke("stop_test", { discard: true }).catch(() => {});
-      }
+      if (!recording.current) return;
+      recording.current = false;
+      setStatus("discarding");
+      void invoke("control_dictation", { action: "discard" }).catch(() => {});
     }
     function visibility() {
-      if (document.hidden) leave();
+      if (document.hidden && recording.current) {
+        void invoke("control_dictation", { action: "pause" })
+          .then(() => {
+            setStatus((old) => (old === "recording" ? "paused" : old));
+          })
+          .catch(() => {});
+      }
     }
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", leave);
@@ -76,57 +93,75 @@ export function Dictation() {
     };
   }, [desktop]);
 
-  async function stop(discard: boolean) {
+  async function control(action: "pause" | "resume" | "stop" | "discard") {
     if (!recording.current) return;
-    recording.current = false;
-    setStatus(discard ? "discarding" : "processing");
+    change(true);
     try {
-      await invoke("stop_test", { discard });
-    } catch {
-      setError(
-        "Could not reach the microphone. Capture will stop automatically.",
+      await invoke("control_dictation", { action });
+      if (!recording.current) return;
+      if (action === "discard") recording.current = false;
+      setStatus(
+        (
+          {
+            pause: "paused",
+            resume: "recording",
+            stop: "processing",
+            discard: "discarding",
+          } as const
+        )[action],
       );
+    } catch (e) {
+      if (recording.current) setError(String(e));
+    } finally {
+      change(false);
     }
   }
   useEffect(() => {
-    if (!live) return;
-    const start = performance.now();
+    if (!capturing) return;
+    let disposed = false;
     let polling = false;
     const id = setInterval(async () => {
-      const seconds = Math.floor((performance.now() - start) / 1000);
-      setElapsed(seconds);
-      if (seconds >= 30) {
-        void stop(false);
-        return;
-      }
       if (polling) return;
       polling = true;
       try {
-        setLevel(await invoke<number>("mic_level"));
+        const result = await invoke<[number, number, boolean] | null>(
+          "recording_status",
+        );
+        if (!disposed && recording.current && result) {
+          setLevel(result[0]);
+          setElapsed(result[1]);
+          if (result[2]) setStatus("processing");
+        }
       } catch {
-        void stop(true);
-        setError("Microphone connection interrupted.");
+        if (!disposed) {
+          void control("discard");
+          setError("Microphone connection interrupted.");
+        }
       } finally {
         polling = false;
       }
-    }, 80);
-    return () => clearInterval(id);
-  }, [live]);
+    }, 100);
+    return () => {
+      disposed = true;
+      clearInterval(id);
+    };
+  }, [capturing]);
+
   async function record() {
     setError("");
-    setText("");
     setElapsed(0);
     setLevel(0);
     recording.current = true;
     setStatus("recording");
     try {
-      const result = await invoke<string | null>("record_test", {
+      const result = await invoke<string | null>("record_dictation", {
         device: device || null,
         language,
       });
-      setText(result ?? "");
+      if (result && recording.current)
+        setText((old) => (old ? old + "\n\n" + result : result));
     } catch (e) {
-      setError(String(e));
+      if (recording.current) setError(String(e));
     } finally {
       recording.current = false;
       setStatus("idle");
@@ -135,7 +170,7 @@ export function Dictation() {
   return (
     <>
       <h1>Offline dictation</h1>
-      <p>Check your microphone and try a short phrase in English or German.</p>
+      <p>Dictate in English or German. Each recording adds a new paragraph.</p>
       {!desktop ? (
         <section className="card mt-8 p-6">
           <h2>Desktop app required</h2>
@@ -146,7 +181,7 @@ export function Dictation() {
         </section>
       ) : (
         <>
-          <section className="card mt-7 p-5 flex flex-wrap items-center gap-4">
+          <section className="card mt-5 p-4 flex flex-wrap items-center gap-4">
             <div className="rounded-xl bg-accent p-3 text-primary">
               <AudioLines />
             </div>
@@ -188,7 +223,7 @@ export function Dictation() {
               </>
             )}
           </section>
-          <section className="card mt-5 p-6">
+          <section className="card mt-4 p-5">
             <div className="flex flex-wrap gap-4 items-end">
               <label className="flex-1 min-w-40 text-sm font-medium">
                 Microphone
@@ -233,22 +268,25 @@ export function Dictation() {
               </p>
             )}
             <div
-              className="my-7 flex justify-between text-sm font-medium"
+              className="my-4 flex justify-between text-sm font-medium"
               aria-live="polite"
             >
               <span className={live ? "text-red-600" : ""}>
-                {live
-                  ? "● Recording"
-                  : status === "processing"
-                    ? "Recognizing speech locally…"
-                    : status === "discarding"
-                      ? "Discarding…"
-                      : "Input level"}
+                {
+                  {
+                    recording: "● Recording",
+                    paused: "Paused",
+                    processing: "Transcribing on this device…",
+                    discarding: "Discarding…",
+                    idle: "Input level",
+                  }[status]
+                }
               </span>
               <span className="tabular-nums">
-                {live
-                  ? "00:" + String(elapsed).padStart(2, "0")
-                  : "30 seconds max"}
+                {[Math.floor(elapsed / 60), elapsed % 60]
+                  .map((n) => String(n).padStart(2, "0"))
+                  .join(":")}{" "}
+                / 30:00
               </span>
             </div>
             <div
@@ -273,27 +311,57 @@ export function Dictation() {
                 />
               ))}
             </div>
-            <div className="flex gap-3 justify-center mt-8">
-              {live ? (
+            <div className="flex flex-wrap gap-2 justify-center mt-5">
+              {capturing && (
                 <>
-                  <Button onClick={() => stop(false)}>
-                    <Square />
-                    Stop and check
+                  <Button
+                    disabled={changing}
+                    variant="outline"
+                    onClick={() => control(live ? "pause" : "resume")}
+                  >
+                    {live ? (
+                      <>
+                        <Pause />
+                        Pause
+                      </>
+                    ) : (
+                      <>
+                        <Play />
+                        Resume
+                      </>
+                    )}
                   </Button>
-                  <Button variant="outline" onClick={() => stop(true)}>
-                    Discard
+                  <Button disabled={changing} onClick={() => control("stop")}>
+                    <Square />
+                    Stop and transcribe
                   </Button>
                 </>
-              ) : (
-                <Button disabled={busy || model !== "ready"} onClick={record}>
+              )}
+              {status === "processing" && (
+                <span className="flex items-center gap-2 text-sm">
+                  <LoaderCircle className="animate-spin" size={16} />
+                  Processing audio
+                </span>
+              )}
+              {(capturing || status === "processing") && (
+                <Button
+                  disabled={changing}
+                  variant="ghost"
+                  onClick={() => control("discard")}
+                >
+                  Discard
+                </Button>
+              )}
+              {!busy && (
+                <Button disabled={model !== "ready"} onClick={record}>
                   <Mic />
-                  Start microphone test
+                  Start recording
                 </Button>
               )}
             </div>
-            <p className="mt-4 text-xs text-center">
-              Audio stays in memory during the test. Leaving this tool stops
-              recording. No audio or text history is saved.
+            <p className="mt-3 text-xs text-center">
+              Recording stops and transcription starts at 30 minutes. Leaving
+              this tool discards unfinished audio.
             </p>
             {error && (
               <p role="alert" className="mt-4 text-sm">
@@ -301,19 +369,7 @@ export function Dictation() {
               </p>
             )}
           </section>
-          {text && (
-            <section className="card p-5 mt-5">
-              <div className="flex justify-between items-center">
-                <h2>Recognized speech</h2>
-                <Button variant="ghost" onClick={() => setText("")}>
-                  Clear
-                </Button>
-              </div>
-              <p className="mt-2 break-words" aria-live="polite">
-                {text}
-              </p>
-            </section>
-          )}
+          <Transcript text={text} update={setText} />
         </>
       )}
     </>

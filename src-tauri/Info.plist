@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Office Utilities uses your microphone for local speech recognition when you start a dictation test.</string>
+  <string>Office Utilities uses your microphone for local speech recognition when you start a recording.</string>
 </dict>
 </plist>

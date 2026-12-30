@@ -152,6 +152,7 @@ function Plans({ tool }: { tool: Tool }) {
 const icons = { system: Monitor, light: Sun, dark: Moon };
 export function App() {
   const active = useLocation().pathname === "/pdf";
+  const [draft, setDraft] = useState("");
   const [visited, visit] = useState(active);
   useEffect(() => {
     if (active) visit(true);
@@ -192,7 +193,10 @@ export function App() {
           <Routes>
             <Route path="/pdf" element={<></>} />
             <Route path="/" element={<Dashboard />} />
-            <Route path="/dictation" element={<Dictation />} />
+            <Route
+              path="/dictation"
+              element={<Dictation text={draft} setText={setDraft} />}
+            />
             {tools
               .filter((t) => t.path === "/cover-sheets")
               .map((t) => (

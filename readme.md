@@ -8,7 +8,7 @@ Once installed, each utility should let you open, process, and save files locall
 
 ## Project status
 
-The `dev` branch includes a PDF workspace and offline dictation checks. Test cover sheets are planned. Follow the [roadmap](docs/roadmap.md) or add [ideas](docs/do-to.md).
+The `dev` branch includes a PDF workspace and offline dictation. Test cover sheets are planned. Follow the [roadmap](docs/roadmap.md) or add [ideas](docs/do-to.md).
 
 ## PDF workspace
 
@@ -23,7 +23,13 @@ Documents are processed in memory. Large files can exhaust available memory. Pro
 
 ## Offline dictation
 
-In the desktop app, open **Offline dictation**. Select a microphone and choose English or Deutsch. Press **Start microphone test**, speak a short phrase, then choose **Stop and check**. The test stops automatically after 30 seconds. **Discard** cancels capture. Audio stays in memory during the test, and the app saves no transcript history. Clear the result or leave the tool to dismiss it.
+1. Open **Offline dictation** in the desktop app, select a microphone and choose English or Deutsch.
+2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden.
+3. Choose **Stop and transcribe** to process the audio locally. At 30 minutes of captured audio, the app starts transcription automatically. **Discard** cancels capture or processing. Leaving the tool discards unfinished recordings.
+4. Edit the text in **Transcript**. Each new transcription appends a paragraph. You can switch tools without losing the completed draft. Use **Clear** to remove it. Closing the app loses unsaved text.
+5. Choose **Copy** or export the edited text as a new UTF-8 TXT or Markdown file. Markdown preserves any formatting characters you typed. The system clipboard may retain or sync text. Choose a local folder outside cloud sync for private exports.
+
+The app reserves about 110 MiB for a recording, processes it in memory and wipes its sample buffer when released. It writes no audio files and keeps no transcript history on disk.
 
 The CPU engine uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp). On a new machine, obtain [ggml-small.bin](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) once, or bring it on a USB drive. Choose **Import model**. The app verifies the original multilingual Small file against a pinned SHA-256 digest and stores it in the local app data folder under `models/ggml-small.bin`. It does not download the model or send audio to a service. English-only and quantized variants are unsupported.
 

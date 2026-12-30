@@ -101,7 +101,18 @@ pub async fn prepare_model(
     .map_err(|_| "Model loading failed.")?
 }
 
-pub fn recognize(ctx: &WhisperContext, samples: &[f32], language: &str) -> Result<String, String> {
+unsafe extern "C" fn abort_requested(data: *mut std::ffi::c_void) -> bool {
+    // SAFETY: recognize holds the shared reference through the synchronous full() call.
+    let signal = unsafe { &*data.cast::<std::sync::atomic::AtomicU8>() };
+    signal.load(std::sync::atomic::Ordering::Relaxed) == super::CANCEL
+}
+
+pub fn recognize(
+    ctx: &WhisperContext,
+    samples: &[f32],
+    language: &str,
+    signal: &std::sync::atomic::AtomicU8,
+) -> Result<String, String> {
     if !matches!(language, "en" | "de") {
         return Err("Select English or German.".into());
     }
@@ -117,6 +128,12 @@ pub fn recognize(ctx: &WhisperContext, samples: &[f32], language: &str) -> Resul
     params.set_print_progress(false);
     params.set_print_realtime(false);
     params.set_print_timestamps(false);
+    // SAFETY: Whisper runs the callback only during full(). The callback reads
+    // an atomic, never mutates the pointer, and the borrowed signal outlives params.
+    unsafe {
+        params.set_abort_callback_user_data(std::ptr::from_ref(signal).cast_mut().cast());
+        params.set_abort_callback(Some(abort_requested));
+    }
     state
         .full(params, samples)
         .map_err(|_| "Whisper could not process this recording.")?;
@@ -162,9 +179,14 @@ mod tests {
             .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
             .collect();
         let language = std::env::var("WHISPER_LANGUAGE").unwrap_or_else(|_| "en".into());
-        let result = recognize(&ctx, &samples, &language).unwrap();
-        assert!(result
-            .to_lowercase()
-            .contains(&std::env::var("WHISPER_EXPECT").unwrap()));
+        let result = recognize(&ctx, &samples, &language, &Default::default()).unwrap();
+        for word in std::env::var("WHISPER_EXPECT").unwrap().split('|') {
+            assert!(
+                result.to_lowercase().contains(word),
+                "Missing expected word {word}"
+            );
+        }
+        let cancel = std::sync::atomic::AtomicU8::new(super::super::CANCEL);
+        assert!(recognize(&ctx, &samples, &language, &cancel).is_err());
     }
 }

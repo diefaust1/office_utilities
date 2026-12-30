@@ -19,7 +19,7 @@ export const tools = [
     icon: Mic,
     phase: 3,
     description:
-      "Test your microphone and recognize short phrases in German or English with Whisper Small.",
+      "Dictate in German or English, edit your transcript and export it as text or Markdown.",
     features: [],
   },
   {

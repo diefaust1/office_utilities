@@ -36,10 +36,11 @@ fn main() {
             get_theme,
             dictation::model::prepare_model,
             dictation::microphones,
-            dictation::record_test,
-            dictation::stop_test,
-            dictation::mic_level,
+            dictation::record_dictation,
+            dictation::control_dictation,
+            dictation::recording_status,
             set_theme,
+            export::save_transcript,
             export::save_export
         ])
         .run(tauri::generate_context!())
