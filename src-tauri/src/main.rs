@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod dictation;
 mod export;
 use office_core::Theme;
 use tauri_plugin_store::StoreExt;
@@ -26,10 +27,18 @@ fn set_theme(app: tauri::AppHandle, theme: Theme) -> Result<(), String> {
 }
 
 fn main() {
+    whisper_rs::install_logging_hooks();
     tauri::Builder::default()
+        .manage(dictation::Recorder::default())
+        .manage(dictation::model::Model::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             get_theme,
+            dictation::model::prepare_model,
+            dictation::microphones,
+            dictation::record_test,
+            dictation::stop_test,
+            dictation::mic_level,
             set_theme,
             export::save_export
         ])

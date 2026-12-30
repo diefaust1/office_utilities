@@ -1,4 +1,4 @@
-import { Files, ClipboardList } from "lucide-react";
+import { Files, ClipboardList, Mic } from "lucide-react";
 export const tools = [
   {
     path: "/pdf",
@@ -14,10 +14,19 @@ export const tools = [
     ],
   },
   {
+    path: "/dictation",
+    name: "Offline dictation",
+    icon: Mic,
+    phase: 3,
+    description:
+      "Test your microphone and recognize short phrases in German or English with Whisper Small.",
+    features: [],
+  },
+  {
     path: "/cover-sheets",
     name: "Test cover sheets",
     icon: ClipboardList,
-    phase: 3,
+    phase: 4,
     description:
       "Create printable title sheets with test details, instructions and grading tables.",
     features: [

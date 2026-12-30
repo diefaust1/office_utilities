@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 2 implemented on `dev`.** The PDF workspace can preview, edit, merge, extract and split pages. See the [usage guide](../readme.md#pdf-workspace) for supported documents and limitations.
+**Current milestone — Phase 3.1 implemented on `dev`.** PDF editing is available. Offline dictation now supports short microphone checks using the multilingual Whisper Small model.
 
-**Next step** — Check native saving and cancellation on a disconnected Windows machine, then start the test cover sheet generator.
+**Next step** — Verify microphone input on physical devices and add the full recording and transcription workflow in 3.2.
 
 ## Phase 1 · Foundation
 
@@ -28,7 +28,32 @@ PDF.js and qpdf WebAssembly run locally. A short-lived worker prepares each expo
 
 The Windows debug executable builds. Edge tests reopen exported documents and check page sizes, rotations and split boundaries. They cover form and password rejection and bookmark warnings. Rust tests verify that existing files survive name collisions. The browser tests use downloads, so native dialog behavior and fully disconnected desktop operation still need manual verification.
 
-## Phase 3 · Test cover sheets
+## Phase 3 · Offline dictation
+
+### 3.1 · Foundation
+
+- [x] List and select microphones, capture audio and display input levels.
+- [x] Integrate whisper.cpp locally and convert audio to 16 kHz mono.
+- [x] Verify and import the multilingual Small model from a local file.
+- [x] Select English or German and check recognition with a short recording.
+
+Synthetic speech tests passed in both languages on Windows with the real model. UI tests mock the desktop bridge. Physical microphone capture, device switching and the native import dialog still need hands-on verification.
+
+### 3.2 · Transcription
+
+- [ ] Support longer recording sessions, pause, resume and stop.
+- [ ] Provide editable results, clipboard copy and text export.
+- [ ] Verify audio disposal after completion, cancellation and errors.
+
+### 3.3 · Advanced transcription
+
+- [ ] Add live text, silence detection, audio file input, vocabulary hints and formatting commands.
+
+### 3.4 · System integration
+
+- [ ] Add tray controls, global shortcuts, a recording indicator and opt-in text insertion.
+
+## Phase 4 · Test cover sheets
 
 - [ ] Bundle Typst, fonts and reusable A4 templates.
 - [ ] Enter test details, instructions, exercises and point totals.
@@ -36,7 +61,7 @@ The Windows debug executable builds. Edge tests reopen exported documents and ch
 - [ ] Export a PDF or prepend the sheet to a test in the PDF workspace.
 - [ ] Verify pagination, print layout and offline operation.
 
-## Phase 4 · Distribution
+## Phase 5 · Distribution
 
 - [ ] Build Windows installers with the offline WebView2 runtime.
 - [ ] Build and test Linux and macOS packages.

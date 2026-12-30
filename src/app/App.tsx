@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 const PdfWorkspace = lazy(() => import("../features/pdf/PdfWorkspace"));
+import { Dictation } from "@/features/dictation/Dictation";
 import logo from "../app-icon.svg";
 import { Button } from "@/shared/components/ui/button";
 import { tools, type Tool } from "./toolRegistry";
@@ -55,15 +56,68 @@ function Dashboard() {
             to={tool.path}
           >
             <div
-              className={tool.path === "/pdf" ? "bg-[#ffe4d5]" : "bg-[#d6efe6]"}
+              className={
+                tool.path === "/dictation"
+                  ? "bg-[#dfe8ff]"
+                  : tool.path === "/pdf"
+                    ? "bg-[#ffe4d5]"
+                    : "bg-[#d6efe6]"
+              }
             >
-              <Artwork pdf={tool.path === "/pdf"} />
+              {tool.path === "/dictation" ? (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 320 150"
+                  className="h-40 w-full"
+                >
+                  <ellipse
+                    cx="160"
+                    cy="132"
+                    rx="60"
+                    ry="6"
+                    fill="#192d31"
+                    opacity=".1"
+                  />
+                  <g
+                    stroke="#253d40"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    fill="none"
+                  >
+                    <path d="M124 66a36 36 0 0 0 72 0m-36 36v24m-22 0h44" />
+                    <rect
+                      x="136"
+                      y="15"
+                      rx="24"
+                      width="48"
+                      height="75"
+                      fill="#fffdf5"
+                    />
+                    <path d="M137 38h12m-12 10h12m-12 10h12m22-20h12m-12 10h12m-12 10h12" />
+                    <circle cx="160" cy="74" r="5" fill="#eb885f" />
+                    {[10, 28, 54, 24, 12].map((h, i) => (
+                      <path
+                        key={i}
+                        stroke="#4967b5"
+                        strokeWidth="5"
+                        d={`M${57 + i * 12} ${64 - h / 2}v${h} M${215 + i * 12} ${64 - h / 2}v${h}`}
+                      />
+                    ))}
+                  </g>
+                </svg>
+              ) : (
+                <Artwork pdf={tool.path === "/pdf"} />
+              )}
             </div>
             <div className="flex flex-1 flex-col p-6">
               <h2>{tool.name}</h2>
               <p className="mt-2 mb-6 text-sm">{tool.description}</p>
               <span className="mt-auto flex items-center gap-2 text-sm font-semibold text-primary">
-                {tool.path === "/pdf" ? "Open workspace" : "View plans"}{" "}
+                {tool.path === "/dictation"
+                  ? "Open dictation"
+                  : tool.path === "/pdf"
+                    ? "Open workspace"
+                    : "View plans"}{" "}
                 <ArrowRight size={16} />
               </span>
             </div>
@@ -138,8 +192,9 @@ export function App() {
           <Routes>
             <Route path="/pdf" element={<></>} />
             <Route path="/" element={<Dashboard />} />
+            <Route path="/dictation" element={<Dictation />} />
             {tools
-              .filter((t) => t.path !== "/pdf")
+              .filter((t) => t.path === "/cover-sheets")
               .map((t) => (
                 <Route
                   key={t.path}
@@ -184,8 +239,8 @@ export function App() {
                   <section className="mt-8">
                     <h2>Privacy</h2>
                     <p className="text-sm mt-2">
-                      Only your theme preference is saved. This app has no
-                      accounts, analytics or document history.
+                      Your theme and imported Whisper model stay on this device.
+                      This app has no accounts, analytics or document history.
                     </p>
                   </section>
                 </>

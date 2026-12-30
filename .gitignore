@@ -13,3 +13,6 @@ src-tauri/icons/Square*
 src-tauri/icons/StoreLogo.png
 test-results/
 playwright-report/
+.build-tools/
+ggml-*.bin
+.cargo/config.toml
