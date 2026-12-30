@@ -4,6 +4,7 @@ import {
   AudioLines,
   CheckCircle2,
   FolderOpen,
+  FileAudio,
   Mic,
   Pause,
   Play,
@@ -13,8 +14,16 @@ import {
 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
+import { formatSpeech, commandList } from "./formatting";
 import { Transcript } from "./Transcript";
 import type { Dispatch, SetStateAction } from "react";
+type RecordingStatus = {
+  level: number;
+  elapsed: number;
+  processing: boolean;
+  autoPaused: boolean;
+  preview: string | null;
+};
 type Status = "paused" | "idle" | "recording" | "processing" | "discarding";
 export function Dictation({
   text,
@@ -31,12 +40,24 @@ export function Dictation({
     "loading",
   );
   const [status, setStatus] = useState<Status>("idle");
+  const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [commands, setCommands] = useState(false);
+  const [vocabulary, setVocabulary] = useState("");
+  const [silenceSeconds, setSilenceSeconds] = useState(0);
+  const [preview, setPreview] = useState("");
+  const liveText = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const box = liveText.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [preview]);
+  const [autoPaused, setAutoPaused] = useState(false);
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [changing, change] = useState(false);
   const [error, setError] = useState("");
   const [modelError, setModelError] = useState("");
   const recording = useRef(false);
+  const microphone = useRef(false);
   const busy = status !== "idle";
   const live = status === "recording";
   const capturing = live || status === "paused";
@@ -76,7 +97,7 @@ export function Dictation({
       void invoke("control_dictation", { action: "discard" }).catch(() => {});
     }
     function visibility() {
-      if (document.hidden && recording.current) {
+      if (document.hidden && recording.current && microphone.current) {
         void invoke("control_dictation", { action: "pause" })
           .then(() => {
             setStatus((old) => (old === "recording" ? "paused" : old));
@@ -100,6 +121,8 @@ export function Dictation({
       await invoke("control_dictation", { action });
       if (!recording.current) return;
       if (action === "discard") recording.current = false;
+      if (action === "resume") setAutoPaused(false);
+      if (action === "stop" || action === "discard") microphone.current = false;
       setStatus(
         (
           {
@@ -124,13 +147,19 @@ export function Dictation({
       if (polling) return;
       polling = true;
       try {
-        const result = await invoke<[number, number, boolean] | null>(
-          "recording_status",
-        );
+        const result = await invoke<RecordingStatus | null>("recording_status");
         if (!disposed && recording.current && result) {
-          setLevel(result[0]);
-          setElapsed(result[1]);
-          if (result[2]) setStatus("processing");
+          setLevel(result.level);
+          setElapsed(result.elapsed);
+          if (result.processing) {
+            microphone.current = false;
+            setStatus("processing");
+          } else if (result.autoPaused) {
+            setAutoPaused(true);
+            setStatus("paused");
+          }
+          if (result.preview)
+            setPreview(formatSpeech(result.preview, language, commands));
         }
       } catch {
         if (!disposed) {
@@ -147,30 +176,48 @@ export function Dictation({
     };
   }, [capturing]);
 
-  async function record() {
+  async function record(fromFile: boolean) {
+    setPreview("");
+    setAutoPaused(false);
+    microphone.current = !fromFile;
     setError("");
     setElapsed(0);
     setLevel(0);
     recording.current = true;
-    setStatus("recording");
+    setStatus(fromFile ? "processing" : "recording");
     try {
       const result = await invoke<string | null>("record_dictation", {
         device: device || null,
-        language,
+        settings: {
+          language,
+          vocabulary: vocabulary.trim(),
+          live: previewEnabled,
+          silenceSeconds,
+          fromFile,
+        },
       });
-      if (result && recording.current)
-        setText((old) => (old ? old + "\n\n" + result : result));
+      if (result && recording.current) {
+        const formatted = formatSpeech(result, language, commands);
+        if (formatted)
+          setText((old) => (old ? old + "\n\n" + formatted : formatted));
+      }
     } catch (e) {
       if (recording.current) setError(String(e));
     } finally {
       recording.current = false;
+      microphone.current = false;
+      setPreview("");
+      setAutoPaused(false);
       setStatus("idle");
     }
   }
   return (
     <>
       <h1>Offline dictation</h1>
-      <p>Dictate in English or German. Each recording adds a new paragraph.</p>
+      <p>
+        Dictate or import audio in English or German. Each result adds a
+        paragraph.
+      </p>
       {!desktop ? (
         <section className="card mt-8 p-6">
           <h2>Desktop app required</h2>
@@ -261,6 +308,62 @@ export function Dictation({
                 </select>
               </label>
             </div>
+            <fieldset
+              disabled={busy}
+              className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm disabled:opacity-70"
+            >
+              <label className="flex items-center gap-2">
+                <input
+                  className="size-4 accent-primary"
+                  type="checkbox"
+                  checked={previewEnabled}
+                  onChange={(e) => setPreviewEnabled(e.target.checked)}
+                />
+                Live preview
+              </label>
+              <label className="flex items-center gap-2">
+                Pause after silence
+                <select
+                  className="bg-background rounded-md border border-line p-1.5"
+                  value={silenceSeconds}
+                  onChange={(e) => setSilenceSeconds(Number(e.target.value))}
+                >
+                  <option value={0}>Off</option>
+                  {[5, 10, 20].map((n) => (
+                    <option key={n} value={n}>
+                      {n} seconds
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  className="size-4 accent-primary"
+                  type="checkbox"
+                  checked={commands}
+                  onChange={(e) => setCommands(e.target.checked)}
+                />
+                Spoken formatting
+              </label>
+              {commands && (
+                <p className="w-full text-xs">
+                  Say these phrases to format text, including in imported audio.{" "}
+                  {commandList(language)}
+                </p>
+              )}
+              <label className="w-full flex flex-wrap items-center gap-2">
+                Vocabulary hints
+                <input
+                  className="flex-1 min-w-44 bg-background border border-line rounded-md p-2"
+                  maxLength={120}
+                  value={vocabulary}
+                  onChange={(e) => setVocabulary(e.target.value)}
+                  placeholder="Names and terms, separated by commas"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+            </fieldset>
             {!devices.length && (
               <p className="text-sm mt-3">
                 No named inputs found. Check microphone permissions or try the
@@ -275,7 +378,7 @@ export function Dictation({
                 {
                   {
                     recording: "● Recording",
-                    paused: "Paused",
+                    paused: autoPaused ? "Paused after silence" : "Paused",
                     processing: "Transcribing on this device…",
                     discarding: "Discarding…",
                     idle: "Input level",
@@ -353,16 +456,43 @@ export function Dictation({
                 </Button>
               )}
               {!busy && (
-                <Button disabled={model !== "ready"} onClick={record}>
-                  <Mic />
-                  Start recording
-                </Button>
+                <>
+                  <Button
+                    disabled={model !== "ready"}
+                    onClick={() => record(false)}
+                  >
+                    <Mic />
+                    Start recording
+                  </Button>
+                  <Button
+                    disabled={model !== "ready"}
+                    variant="outline"
+                    onClick={() => record(true)}
+                  >
+                    <FileAudio />
+                    Transcribe file
+                  </Button>
+                </>
               )}
             </div>
             <p className="mt-3 text-xs text-center">
-              Recording stops and transcription starts at 30 minutes. Leaving
-              this tool discards unfinished audio.
+              Up to 30 minutes per recording or file. WAV, MP3, FLAC, Ogg Vorbis
+              and M4A (AAC). Leaving this tool cancels active recordings and
+              transcription.
             </p>
+            {previewEnabled && (capturing || preview) && (
+              <div className="mt-4 border-t border-line pt-4">
+                <div className="text-sm font-semibold">Live preview</div>
+                <p
+                  ref={liveText}
+                  className="text-sm mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words"
+                  aria-live="polite"
+                >
+                  {preview ||
+                    "Speak for a few seconds. The final transcript may differ."}
+                </p>
+              </div>
+            )}
             {error && (
               <p role="alert" className="mt-4 text-sm">
                 {error}

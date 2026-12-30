@@ -112,6 +112,7 @@ pub fn recognize(
     samples: &[f32],
     language: &str,
     signal: &std::sync::atomic::AtomicU8,
+    vocabulary: &str,
 ) -> Result<String, String> {
     if !matches!(language, "en" | "de") {
         return Err("Select English or German.".into());
@@ -120,7 +121,16 @@ pub fn recognize(
         return Err("No clear audio detected. Try speaking closer to the microphone.".into());
     }
     let mut state = ctx.create_state().map_err(|_| "Cannot start Whisper.")?;
+    let tokens = if vocabulary.trim().is_empty() {
+        Vec::new()
+    } else {
+        ctx.tokenize(&format!(" {}", vocabulary.trim()), 512)
+            .map_err(|_| "Could not tokenize vocabulary hints.")?
+    };
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    if !tokens.is_empty() {
+        params.set_tokens(&tokens)
+    }
     params.set_language(Some(language));
     params.set_translate(false);
     params.set_no_context(true);
@@ -179,7 +189,7 @@ mod tests {
             .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
             .collect();
         let language = std::env::var("WHISPER_LANGUAGE").unwrap_or_else(|_| "en".into());
-        let result = recognize(&ctx, &samples, &language, &Default::default()).unwrap();
+        let result = recognize(&ctx, &samples, &language, &Default::default(), "Whisper").unwrap();
         for word in std::env::var("WHISPER_EXPECT").unwrap().split('|') {
             assert!(
                 result.to_lowercase().contains(word),
@@ -187,6 +197,65 @@ mod tests {
             );
         }
         let cancel = std::sync::atomic::AtomicU8::new(super::super::CANCEL);
-        assert!(recognize(&ctx, &samples, &language, &cancel).is_err());
+        assert!(recognize(&ctx, &samples, &language, &cancel, "").is_err());
+    }
+    #[test]
+    #[ignore = "Requires WHISPER_SMALL and synthetic English fixtures named target/phrase.*"]
+    fn preview_and_local_import() {
+        use crate::dictation::{import, live, Session, Settings, CANCEL, RATE};
+        use std::{
+            sync::atomic::{AtomicU8, Ordering::Relaxed},
+            time::Duration,
+        };
+        whisper_rs::install_logging_hooks();
+        let ctx =
+            load(&verified_model(Path::new(&std::env::var("WHISPER_SMALL").unwrap())).unwrap())
+                .unwrap();
+        let settings = Settings {
+            language: "en".into(),
+            vocabulary: "microphone, family".into(),
+            live: true,
+            from_file: false,
+            silence_seconds: 5,
+        };
+        for ext in ["wav", "mp3", "ogg", "flac", "m4a"] {
+            let path =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/phrase.{ext}"));
+            let session = Session::default();
+            let audio = import::decode(&path, &session).unwrap().unwrap();
+            assert!(audio.samples.len() > RATE * 4, "{ext}");
+            if ext == "mp3" {
+                let abort = AtomicU8::default();
+                let input = Mutex::new(audio);
+                std::thread::scope(|scope| {
+                    scope.spawn(|| live::preview(&ctx, &settings, &session, &input, &abort));
+                    for _ in 0..600 {
+                        if session.preview.lock().unwrap().is_some() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    abort.store(CANCEL, Relaxed);
+                });
+                assert!(session
+                    .preview
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .to_lowercase()
+                    .contains("family"));
+            } else {
+                let result = recognize(
+                    &ctx,
+                    &audio.samples,
+                    "en",
+                    &session.signal,
+                    &settings.vocabulary,
+                )
+                .unwrap();
+                assert!(result.to_lowercase().contains("family"), "{ext}");
+            }
+        }
     }
 }

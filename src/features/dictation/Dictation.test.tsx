@@ -18,7 +18,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function mockDesktop(installed = true) {
+function mockDesktop(installed = true, autoPaused = false) {
   let finish: (result: string | null) => void;
   vi.mocked(invoke).mockImplementation(
     async (command, args: any): Promise<any> => {
@@ -28,14 +28,23 @@ function mockDesktop(installed = true) {
         case "prepare_model":
           return installed || args.pick;
         case "record_dictation":
+          if (args.settings.fromFile)
+            return "First new line second question mark";
           return new Promise((resolve) => {
             finish = resolve;
           });
         case "recording_status":
-          return [45, 61, false];
+          return {
+            level: 45,
+            elapsed: 61,
+            processing: false,
+            autoPaused,
+            preview: "Preview only",
+          };
         case "save_transcript":
           return true;
         case "control_dictation":
+          if (args.action === "resume") autoPaused = false;
           if (args.action === "stop") finish("Guten Morgen");
           if (args.action === "discard") finish(null);
           return;
@@ -60,11 +69,18 @@ it("requires a local model and explicit recording, then checks the selected inpu
   await user.click(screen.getByText("Start recording"));
   expect(invoke).toHaveBeenCalledWith("record_dictation", {
     device: "USB mic",
-    language: "de",
+    settings: {
+      language: "de",
+      live: true,
+      fromFile: false,
+      silenceSeconds: 0,
+      vocabulary: "",
+    },
   });
   await waitFor(() =>
     expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("45"),
   );
+  await screen.findByText("Preview only");
   await user.click(screen.getByText("Stop and transcribe"));
   await screen.findByDisplayValue("Guten Morgen");
   await user.click(screen.getByText("Clear"));
@@ -115,7 +131,10 @@ it("preserves the draft after discard and capture errors", async () => {
   const user = userEvent.setup();
   render(<Workspace />);
   await screen.findByText("Ready offline");
-  await user.type(screen.getByRole("textbox"), "Keep me");
+  await user.type(
+    screen.getByRole("textbox", { name: "Transcript" }),
+    "Keep me",
+  );
   await user.click(screen.getByText("Start recording"));
   await user.click(screen.getByText("Pause"));
   await user.click(screen.getByText("Discard"));
@@ -124,4 +143,49 @@ it("preserves the draft after discard and capture errors", async () => {
   await user.click(screen.getByText("Start recording"));
   await screen.findByText("Microphone disconnected");
   await screen.findByDisplayValue("Keep me");
+});
+
+it("imports a file with local hints and optional commands without starting the mic", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  render(<Workspace />);
+  await screen.findByText("Ready offline");
+  await user.type(screen.getByLabelText("Vocabulary hints"), "Köln, Physik");
+  await user.selectOptions(screen.getByLabelText("Pause after silence"), "10");
+  await user.click(screen.getByLabelText("Spoken formatting"));
+  await user.click(screen.getByText("Transcribe file"));
+  expect(invoke).toHaveBeenCalledWith("record_dictation", {
+    device: null,
+    settings: {
+      language: "en",
+      live: true,
+      fromFile: true,
+      silenceSeconds: 10,
+      vocabulary: "Köln, Physik",
+    },
+  });
+  expect(
+    (screen.getByRole("textbox", { name: "Transcript" }) as HTMLTextAreaElement)
+      .value,
+  ).toBe("First\nsecond?");
+  expect(invoke).not.toHaveBeenCalledWith("recording_status");
+});
+
+it("shows automatic pause and keeps provisional text out of the editor", async () => {
+  mockDesktop(true, true);
+  const user = userEvent.setup();
+  render(<Workspace />);
+  await screen.findByText("Ready offline");
+  await user.selectOptions(screen.getByLabelText("Pause after silence"), "5");
+  await user.click(screen.getByText("Start recording"));
+  await screen.findByText("Paused after silence");
+  await screen.findByText("Preview only");
+  expect(
+    (screen.getByRole("textbox", { name: "Transcript" }) as HTMLTextAreaElement)
+      .value,
+  ).toBe("");
+  await user.click(screen.getByText("Resume"));
+  await screen.findByText("Pause");
+  await user.click(screen.getByText("Discard"));
+  expect(screen.queryByText("Preview only")).toBeNull();
 });

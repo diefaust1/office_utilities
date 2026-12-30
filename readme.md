@@ -33,6 +33,22 @@ The app reserves about 110 MiB for a recording, processes it in memory and wipes
 
 The CPU engine uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp). On a new machine, obtain [ggml-small.bin](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) once, or bring it on a USB drive. Choose **Import model**. The app verifies the original multilingual Small file against a pinned SHA-256 digest and stores it in the local app data folder under `models/ggml-small.bin`. It does not download the model or send audio to a service. English-only and quantized variants are unsupported.
 
+### Advanced transcription
+
+- **Live preview** is on by default. During recording Whisper revises the recent audio every few seconds or after a quiet gap. The preview may lag, repeat or change words, especially on slower CPUs. Turn it off to save CPU time. Only the full pass after stopping adds text to the draft.
+- **Pause after silence** defaults to Off. Choose 5, 10 or 20 seconds to release the microphone after sustained quiet. Click **Resume** to continue. This uses volume, so background noise can keep the recorder active and quiet voices may trigger a pause.
+- **Transcribe file** opens a local file picker for WAV, MP3, FLAC, Ogg Vorbis and M4A (AAC). Select the spoken language first. Files over 30 minutes are rejected. The app reads the original without changing it and does not open the microphone.
+- **Vocabulary hints** accepts up to 120 characters of names or terms, such as `Köln, Physik, Pythagoras`. The words guide recognition but cannot guarantee the spelling. Hints are cleared when you leave dictation.
+- **Spoken formatting** defaults to Off. When enabled, matching words in recordings and imported files are converted to formatting. For example, “Notes new paragraph first question mark” produces two paragraphs ending in “first?”. Disable this option to preserve literal command words.
+
+| Result | English | German |
+| --- | --- | --- |
+| Paragraph | new paragraph | neuer Absatz |
+| Line break | new line | neue Zeile |
+| List item | bullet point | Aufzählungspunkt |
+| Punctuation | comma, full stop, colon | Komma, Punkt, Doppelpunkt |
+| Question or exclamation | question mark, exclamation mark | Fragezeichen, Ausrufezeichen |
+
 ## Run locally
 
 Install Node.js 24, stable Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. On Windows these include the MSVC C++ build tools and WebView2. Building whisper.cpp also requires CMake and libclang. On Windows install the C++ CMake tools in Visual Studio and LLVM, then set `LIBCLANG_PATH` to the directory containing `libclang.dll` if necessary. Linux builds require ALSA development headers. Initial dependency downloads require an internet connection.

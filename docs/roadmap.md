@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 3.2 implemented on `dev`.** Offline dictation supports up to 30 minutes per recording, pause and resume, an editable draft, clipboard copy and UTF-8 exports.
+**Current milestone — Phase 3.3 implemented on `dev`.** Offline dictation now includes live previews, optional automatic pause, local audio import, vocabulary hints and spoken formatting.
 
-**Next step** — Check physical microphone switching, pause and resume, clipboard access and native saving on a disconnected desktop before adding live transcription.
+**Next step** — Check microphone behavior in quiet and noisy rooms and test the native file picker on a disconnected desktop. Phase 3.4 covers system integration.
 
 ## Phase 1 · Foundation
 
@@ -49,7 +49,13 @@ Local Whisper Small recognized synthetic English speech beyond the old 30-second
 
 ### 3.3 · Advanced transcription
 
-- [ ] Add live text, silence detection, audio file input, vocabulary hints and formatting commands.
+- [x] Show provisional text during recording and transcribe the whole take on stop.
+- [x] Detect quiet input and optionally pause after 5, 10 or 20 seconds.
+- [x] Transcribe local WAV, MP3, FLAC, Ogg Vorbis and M4A (AAC) files up to 30 minutes.
+- [x] Pass vocabulary hints to Whisper for the current session.
+- [x] Recognize English and German formatting phrases when enabled.
+
+Synthetic audio checks exercised all five formats and the preview worker with the local Small model. Automated tests cover the silence threshold, manual resume, formatting rules and draft isolation. Live preview speed depends on CPU performance.
 
 ### 3.4 · System integration
 

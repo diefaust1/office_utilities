@@ -1,4 +1,7 @@
+mod import;
+mod live;
 pub mod model;
+
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     FromSample, Sample, SampleFormat, SizedSample,
@@ -11,6 +14,16 @@ use std::time::{Duration, Instant};
 use tauri::State;
 use zeroize::Zeroize;
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    language: String,
+    vocabulary: String,
+    live: bool,
+    silence_seconds: u32,
+    from_file: bool,
+}
+
 const RECORD: u8 = 0;
 const STOP: u8 = 1;
 const CANCEL: u8 = 2;
@@ -22,6 +35,9 @@ const MAX_SAMPLES: usize = RATE * 60 * 30;
 #[derive(Default)]
 struct Session {
     signal: AtomicU8,
+    preview: Mutex<Option<String>>,
+    silence_seconds: u32,
+    auto_paused: std::sync::atomic::AtomicBool,
     level: AtomicU32,
     count: AtomicU32,
     heartbeat: AtomicU32,
@@ -29,6 +45,9 @@ struct Session {
 
 impl Session {
     fn control(&self, action: &str) -> Result<(), String> {
+        if action == "resume" {
+            self.auto_paused.store(false, Relaxed);
+        }
         self.signal
             .try_update(Relaxed, Relaxed, |state| match (state, action) {
                 (_, "discard") => Some(CANCEL),
@@ -54,15 +73,27 @@ pub fn microphones() -> Result<Vec<String>, String> {
         .collect())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    level: u32,
+    elapsed: u32,
+    processing: bool,
+    auto_paused: bool,
+    preview: Option<String>,
+}
 #[tauri::command]
-pub fn recording_status(recorder: State<Recorder>) -> Option<(u32, u32, bool)> {
+pub fn recording_status(recorder: State<Recorder>) -> Option<Status> {
     recorder.0.lock().unwrap().as_ref().map(|s| {
         s.heartbeat.fetch_add(1, Relaxed);
-        (
-            s.level.swap(0, Relaxed),
-            s.count.load(Relaxed) / RATE as u32,
-            s.signal.load(Relaxed) == STOP,
-        )
+        let signal = s.signal.load(Relaxed);
+        Status {
+            level: s.level.swap(0, Relaxed),
+            elapsed: s.count.load(Relaxed) / RATE as u32,
+            processing: signal == STOP,
+            auto_paused: signal == PAUSE && s.auto_paused.load(Relaxed),
+            preview: s.preview.lock().unwrap().take(),
+        }
     })
 }
 
@@ -80,6 +111,7 @@ pub fn control_dictation(recorder: State<Recorder>, action: String) -> Result<()
 // Reserve once to avoid copying recordings into abandoned heap allocations.
 // Wipe the populated region on every return path, including stream errors.
 struct Audio {
+    silence: live::Silence,
     samples: Vec<f32>,
     limit: usize,
     remaining: u32,
@@ -101,6 +133,7 @@ impl Audio {
             .try_reserve_exact(limit)
             .map_err(|_| "Not enough memory for dictation.")?;
         Ok(Self {
+            silence: live::Silence::default(),
             samples,
             limit,
             remaining: rate,
@@ -128,12 +161,20 @@ impl Audio {
                 self.remaining -= used;
                 weight -= used;
                 if self.remaining == 0 {
-                    self.samples.push(self.total / self.rate as f32);
+                    let sample = self.total / self.rate as f32;
+                    self.samples.push(sample);
                     self.remaining = self.rate;
                     self.total = 0.;
                     if self.samples.len() == self.limit {
                         session.count.store(self.limit as u32, Relaxed);
                         let _ = session.control("stop");
+                        return;
+                    }
+                    if self.silence.push(sample, session.silence_seconds) {
+                        if session.control("pause").is_ok() {
+                            session.auto_paused.store(true, Relaxed);
+                        }
+                        session.count.store(self.samples.len() as u32, Relaxed);
                         return;
                     }
                 }
@@ -174,6 +215,8 @@ where
 fn capture(
     session: Arc<Session>,
     device_name: Option<String>,
+    ctx: &whisper_rs::WhisperContext,
+    settings: &Settings,
 ) -> Result<Option<Arc<Mutex<Audio>>>, String> {
     let host = cpal::default_host();
     let device = match device_name {
@@ -193,9 +236,34 @@ fn capture(
         return Err("Unsupported microphone format.".into());
     }
     let samples = Arc::new(Mutex::new(Audio::new(rate, MAX_SAMPLES)?));
+    let abort = AtomicU8::new(RECORD);
+    std::thread::scope(|scope| {
+        if settings.live {
+            scope.spawn(|| live::preview(ctx, settings, &session, &samples, &abort));
+        }
+        let result = listen(
+            &device,
+            &config,
+            supported.sample_format(),
+            &session,
+            &samples,
+        );
+        abort.store(CANCEL, Relaxed);
+        result
+    })?;
+    Ok((session.signal.load(Relaxed) != CANCEL).then_some(samples))
+}
+
+fn listen(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    format: SampleFormat,
+    session: &Arc<Session>,
+    samples: &Arc<Mutex<Audio>>,
+) -> Result<(), String> {
     macro_rules! open {
         ($t:ty) => {
-            stream::<$t>(&device, &config, session.clone(), samples.clone())?
+            stream::<$t>(device, config, session.clone(), samples.clone())?
         };
     }
     let mut mic = None;
@@ -206,8 +274,7 @@ fn capture(
         }
         match session.signal.load(Relaxed) {
             FAILED => return Err("Microphone disconnected. Refresh the device list.".into()),
-            CANCEL => return Ok(None),
-            STOP => return Ok(Some(samples)),
+            CANCEL | STOP => return Ok(()),
             PAUSE => {
                 // Hidden webviews throttle timers. No live stream needs a heartbeat here.
                 drop(mic.take());
@@ -215,7 +282,8 @@ fn capture(
                 session.level.store(0, Relaxed);
             }
             RECORD if mic.is_none() => {
-                let input = match supported.sample_format() {
+                samples.lock().unwrap().silence = live::Silence::default();
+                let input = match format {
                     SampleFormat::F32 => open!(f32),
                     SampleFormat::I16 => open!(i16),
                     SampleFormat::U16 => open!(u16),
@@ -244,26 +312,61 @@ pub async fn record_dictation(
     recorder: State<'_, Recorder>,
     model: State<'_, model::Model>,
     device: Option<String>,
-    language: String,
+    settings: Settings,
 ) -> Result<Option<String>, String> {
     let ctx = model.ready()?;
-    if !matches!(language.as_str(), "en" | "de") {
+    if !matches!(settings.language.as_str(), "en" | "de") {
         return Err("Select English or German.".into());
     }
-    let session = Arc::new(Session::default());
+    if settings.vocabulary.chars().count() > 120 || settings.vocabulary.contains('\0') {
+        return Err("Use up to 120 characters of vocabulary hints.".into());
+    }
+    if !matches!(settings.silence_seconds, 0 | 5 | 10 | 20) {
+        return Err("Invalid silence interval.".into());
+    }
+    let session = Arc::new(Session {
+        silence_seconds: if settings.from_file {
+            0
+        } else {
+            settings.silence_seconds
+        },
+        ..Default::default()
+    });
     {
         let mut active = recorder.0.lock().unwrap();
         if active.is_some() {
-            return Err("A recording is already running.".into());
+            return Err("Dictation is already running.".into());
         }
         *active = Some(session.clone());
     }
+    let file = if settings.from_file {
+        rfd::AsyncFileDialog::new()
+            .set_title("Transcribe local audio")
+            .add_filter("Audio", &["wav", "mp3", "flac", "ogg", "m4a"])
+            .pick_file()
+            .await
+    } else {
+        None
+    };
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let Some(audio) = capture(session.clone(), device)? else {
-            return Ok(None);
+        let audio = if settings.from_file {
+            let Some(file) = file else { return Ok(None) };
+            import::decode(file.path(), &session)?.map(|a| Arc::new(Mutex::new(a)))
+        } else {
+            capture(session.clone(), device, &ctx, &settings)?
         };
+        let Some(audio) = audio else { return Ok(None) };
+        if session.signal.load(Relaxed) == CANCEL {
+            return Ok(None);
+        }
         let audio = audio.lock().unwrap();
-        let result = model::recognize(&ctx, &audio.samples, &language, &session.signal);
+        let result = model::recognize(
+            &ctx,
+            &audio.samples,
+            &settings.language,
+            &session.signal,
+            &settings.vocabulary,
+        );
         if session.signal.load(Relaxed) == CANCEL {
             Ok(None)
         } else {
@@ -300,6 +403,21 @@ mod tests {
             drop(audio); // Drop asserts the samples have been wiped in test builds.
             assert!(observer.upgrade().is_none());
         }
+    }
+    #[test]
+    fn silence_pauses_capture_without_automatically_restarting() {
+        let session = Session {
+            silence_seconds: 5,
+            ..Default::default()
+        };
+        let mut audio = Audio::new(RATE as u32, RATE * 6).unwrap();
+        audio.push(&vec![0f32; RATE * 6], 1, &session);
+        assert!(session.auto_paused.load(Relaxed));
+        assert_eq!(session.signal.load(Relaxed), PAUSE);
+        audio.push(&[0.3f32], 1, &session);
+        assert_eq!(audio.samples.len(), RATE * 5);
+        session.control("resume").unwrap();
+        assert!(!session.auto_paused.load(Relaxed));
     }
     #[test]
     fn resamples_across_callbacks() {

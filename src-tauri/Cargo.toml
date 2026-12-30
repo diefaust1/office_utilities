@@ -16,3 +16,5 @@ whisper-rs = "0.16.0"
 cpal = "0.16"
 sha2 = "0.10"
 zeroize = "1"
+symphonia = { version = "0.5.5", features = ["mp3", "aac", "isomp4"] }
+serde = { version = "1", features = ["derive"] }
