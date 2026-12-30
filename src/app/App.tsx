@@ -1,5 +1,8 @@
+import { listen } from "@tauri-apps/api/event";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   useLocation,
+  useNavigate,
   Link,
   NavLink,
   Routes,
@@ -151,6 +154,16 @@ function Plans({ tool }: { tool: Tool }) {
 }
 const icons = { system: Monitor, light: Sun, dark: Moon };
 export function App() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unsub = listen("open-dictation", () => navigate("/dictation"), {
+      target: "main",
+    }).catch(() => undefined);
+    return () => {
+      void unsub.then((remove) => remove?.());
+    };
+  }, [navigate]);
   const active = useLocation().pathname === "/pdf";
   const [draft, setDraft] = useState("");
   const [visited, visit] = useState(active);

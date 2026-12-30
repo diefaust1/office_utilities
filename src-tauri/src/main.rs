@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod desktop;
 mod dictation;
 mod export;
 use office_core::Theme;
@@ -29,10 +30,23 @@ fn set_theme(app: tauri::AppHandle, theme: Theme) -> Result<(), String> {
 fn main() {
     whisper_rs::install_logging_hooks();
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(desktop::Desktop::default())
+        .setup(desktop::setup)
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Manager;
+                window.app_handle().exit(0);
+            }
+        })
         .manage(dictation::Recorder::default())
         .manage(dictation::model::Model::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
+            desktop::configure_desktop,
+            desktop::hide_to_tray,
+            desktop::indicator_status,
+            desktop::offer_insertion,
             get_theme,
             dictation::model::prepare_model,
             dictation::microphones,

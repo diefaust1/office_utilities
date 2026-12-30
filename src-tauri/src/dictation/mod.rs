@@ -34,6 +34,8 @@ const MAX_SAMPLES: usize = RATE * 60 * 30;
 
 #[derive(Default)]
 struct Session {
+    file: bool,
+    background: bool,
     signal: AtomicU8,
     preview: Mutex<Option<String>>,
     silence_seconds: u32,
@@ -64,6 +66,49 @@ impl Session {
 #[derive(Default)]
 pub struct Recorder(Mutex<Option<Arc<Session>>>);
 
+impl Recorder {
+    // Stop capture natively even if the hidden editor is throttled. Only a new
+    // recording needs the editor to provide its current microphone and settings.
+    pub fn handle_desktop(&self, action: &str) -> bool {
+        let active = self.0.lock().unwrap();
+        let Some(session) = active.as_ref() else {
+            return false;
+        };
+        if !session.file {
+            let command = match action {
+                "toggle" => "stop",
+                "pause" if session.signal.load(Relaxed) == PAUSE => "resume",
+                "pause" => "pause",
+                "discard" => "discard",
+                _ => return true,
+            };
+            let _ = session.control(command);
+        }
+        true
+    }
+
+    // The floating window never receives audio, previews or completed text.
+    pub fn indicator(&self) -> Option<(&'static str, u32)> {
+        self.0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|s| !s.file)
+            .map(|s| {
+                if s.background {
+                    s.heartbeat.fetch_add(1, Relaxed);
+                }
+                let phase = match s.signal.load(Relaxed) {
+                    RECORD => "Recording",
+                    PAUSE => "Paused",
+                    STOP => "Transcribing",
+                    _ => "Stopping",
+                };
+                (phase, s.count.load(Relaxed) / RATE as u32)
+            })
+    }
+}
+
 #[tauri::command]
 pub fn microphones() -> Result<Vec<String>, String> {
     Ok(cpal::default_host()
@@ -80,6 +125,7 @@ pub struct Status {
     elapsed: u32,
     processing: bool,
     auto_paused: bool,
+    paused: bool,
     preview: Option<String>,
 }
 #[tauri::command]
@@ -91,6 +137,7 @@ pub fn recording_status(recorder: State<Recorder>) -> Option<Status> {
             level: s.level.swap(0, Relaxed),
             elapsed: s.count.load(Relaxed) / RATE as u32,
             processing: signal == STOP,
+            paused: signal == PAUSE,
             auto_paused: signal == PAUSE && s.auto_paused.load(Relaxed),
             preview: s.preview.lock().unwrap().take(),
         }
@@ -309,6 +356,7 @@ fn listen(
 
 #[tauri::command]
 pub async fn record_dictation(
+    app: tauri::AppHandle,
     recorder: State<'_, Recorder>,
     model: State<'_, model::Model>,
     device: Option<String>,
@@ -325,6 +373,8 @@ pub async fn record_dictation(
         return Err("Invalid silence interval.".into());
     }
     let session = Arc::new(Session {
+        file: settings.from_file,
+        background: crate::desktop::enabled(&app),
         silence_seconds: if settings.from_file {
             0
         } else {
@@ -339,6 +389,12 @@ pub async fn record_dictation(
         }
         *active = Some(session.clone());
     }
+    if !settings.from_file {
+        if let Err(e) = crate::desktop::begin(&app) {
+            *recorder.0.lock().unwrap() = None;
+            return Err(e);
+        }
+    }
     let file = if settings.from_file {
         rfd::AsyncFileDialog::new()
             .set_title("Transcribe local audio")
@@ -348,6 +404,7 @@ pub async fn record_dictation(
     } else {
         None
     };
+    let mic = !settings.from_file;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let audio = if settings.from_file {
             let Some(file) = file else { return Ok(None) };
@@ -375,12 +432,38 @@ pub async fn record_dictation(
     })
     .await;
     *recorder.0.lock().unwrap() = None;
+    if mic {
+        crate::desktop::finish(
+            &app,
+            matches!(&result, Ok(Ok(Some(_)))),
+            matches!(&result, Err(_) | Ok(Err(_))),
+        );
+    }
     result.map_err(|_| "Dictation failed.")?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tray_and_shortcut_controls_do_not_depend_on_the_webview() {
+        let recorder = Recorder::default();
+        assert!(!recorder.handle_desktop("toggle"));
+        let session = Arc::new(Session {
+            background: true,
+            ..Default::default()
+        });
+        *recorder.0.lock().unwrap() = Some(session.clone());
+        assert_eq!(recorder.indicator(), Some(("Recording", 0)));
+        assert!(recorder.handle_desktop("pause"));
+        assert_eq!(recorder.indicator(), Some(("Paused", 0)));
+        recorder.handle_desktop("pause");
+        assert_eq!(recorder.indicator(), Some(("Recording", 0)));
+        recorder.handle_desktop("toggle");
+        assert_eq!(recorder.indicator(), Some(("Transcribing", 0)));
+        recorder.handle_desktop("discard");
+        assert_eq!(session.signal.load(Relaxed), CANCEL);
+    }
     #[test]
     fn bounded_buffer_stops_and_drops_on_all_exit_paths() {
         for end in [STOP, CANCEL, FAILED] {

@@ -15,6 +15,7 @@ import {
 import { Button } from "@/shared/components/ui/button";
 
 import { formatSpeech, commandList } from "./formatting";
+import { useDesktop, DesktopControls } from "./DesktopControls";
 import { Transcript } from "./Transcript";
 import type { Dispatch, SetStateAction } from "react";
 type RecordingStatus = {
@@ -22,6 +23,7 @@ type RecordingStatus = {
   elapsed: number;
   processing: boolean;
   autoPaused: boolean;
+  paused: boolean;
   preview: string | null;
 };
 type Status = "paused" | "idle" | "recording" | "processing" | "discarding";
@@ -62,6 +64,18 @@ export function Dictation({
   const live = status === "recording";
   const capturing = live || status === "paused";
 
+  const system = useDesktop(() => {
+    if (
+      !changing &&
+      !system.changing &&
+      !busy &&
+      !recording.current &&
+      model === "ready"
+    ) {
+      void record(false);
+    }
+  });
+
   async function refresh() {
     setError("");
     try {
@@ -97,7 +111,12 @@ export function Dictation({
       void invoke("control_dictation", { action: "discard" }).catch(() => {});
     }
     function visibility() {
-      if (document.hidden && recording.current && microphone.current) {
+      if (
+        !system.active.current &&
+        document.hidden &&
+        recording.current &&
+        microphone.current
+      ) {
         void invoke("control_dictation", { action: "pause" })
           .then(() => {
             setStatus((old) => (old === "recording" ? "paused" : old));
@@ -154,9 +173,15 @@ export function Dictation({
           if (result.processing) {
             microphone.current = false;
             setStatus("processing");
-          } else if (result.autoPaused) {
-            setAutoPaused(true);
-            setStatus("paused");
+          } else if (result.paused !== undefined) {
+            setAutoPaused(result.autoPaused);
+            setStatus((old) =>
+              old === "paused" || old === "recording"
+                ? result.paused
+                  ? "paused"
+                  : "recording"
+                : old,
+            );
           }
           if (result.preview)
             setPreview(formatSpeech(result.preview, language, commands));
@@ -177,6 +202,8 @@ export function Dictation({
   }, [capturing]);
 
   async function record(fromFile: boolean) {
+    if (recording.current) return;
+    if (system.insert) void system.offer("");
     setPreview("");
     setAutoPaused(false);
     microphone.current = !fromFile;
@@ -198,8 +225,10 @@ export function Dictation({
       });
       if (result && recording.current) {
         const formatted = formatSpeech(result, language, commands);
-        if (formatted)
+        if (formatted) {
           setText((old) => (old ? old + "\n\n" + formatted : formatted));
+          if (!fromFile && system.insert) await system.offer(formatted);
+        }
       }
     } catch (e) {
       if (recording.current) setError(String(e));
@@ -499,7 +528,14 @@ export function Dictation({
               </p>
             )}
           </section>
-          <Transcript text={text} update={setText} />
+          {model === "ready" && <DesktopControls system={system} busy={busy} />}
+          <Transcript
+            text={text}
+            update={(value) => {
+              if (system.insert) void system.offer("");
+              setText(value);
+            }}
+          />
         </>
       )}
     </>

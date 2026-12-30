@@ -24,7 +24,7 @@ Documents are processed in memory. Large files can exhaust available memory. Pro
 ## Offline dictation
 
 1. Open **Offline dictation** in the desktop app, select a microphone and choose English or Deutsch.
-2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden.
+2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden, unless you enabled desktop dictation.
 3. Choose **Stop and transcribe** to process the audio locally. At 30 minutes of captured audio, the app starts transcription automatically. **Discard** cancels capture or processing. Leaving the tool discards unfinished recordings.
 4. Edit the text in **Transcript**. Each new transcription appends a paragraph. You can switch tools without losing the completed draft. Use **Clear** to remove it. Closing the app loses unsaved text.
 5. Choose **Copy** or export the edited text as a new UTF-8 TXT or Markdown file. Markdown preserves any formatting characters you typed. The system clipboard may retain or sync text. Choose a local folder outside cloud sync for private exports.
@@ -48,6 +48,15 @@ The CPU engine uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp). On a
 | List item | bullet point | Aufzählungspunkt |
 | Punctuation | comma, full stop, colon | Komma, Punkt, Doppelpunkt |
 | Question or exclamation | question mark, exclamation mark | Fragezeichen, Ausrufezeichen |
+
+### Desktop dictation
+
+1. Open **Offline dictation**, wait for **Ready offline**, and select **Desktop dictation**. The app registers **Ctrl+Alt+D** for this session. A shortcut conflict leaves the setting off.
+2. Choose **Hide to tray** or switch to another application. Press **Ctrl+Alt+D** to start a recording and again to stop and transcribe. The floating indicator shows status and elapsed time. It does not display speech or draft text.
+3. Use the Office Utilities tray menu to show or hide the window, open dictation, start or stop recording, pause, resume, discard or quit. Recording controls require desktop dictation. Switching tools disables the shortcuts. Closing the main window exits the app and loses unsaved drafts.
+4. On Windows, optionally select **Allow insertion into other apps** before recording. Once the indicator offers insertion, focus the intended text field and press **Ctrl+Alt+I** within 60 seconds. Keep the same field focused until the indicator changes. This sends only the latest microphone result once. It never uses the clipboard or automatically sends text when recording stops.
+
+Insertion checks for an enabled, focused edit or document control outside Office Utilities, rejects controls reported as password fields and checks focus again before typing. Windows and individual apps may block or ignore simulated input. Check the destination before retrying. Line breaks and tabs become spaces to avoid triggering actions. For multiline text, results over 4,096 UTF-16 units, imported files or unsupported destinations, use **Copy** or **Export**. Editing the draft, starting another recording or disabling desktop dictation cancels the offer. Other applications may store or sync inserted text.
 
 ## Run locally
 

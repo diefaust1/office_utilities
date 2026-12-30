@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 3.3 implemented on `dev`.** Offline dictation now includes live previews, optional automatic pause, local audio import, vocabulary hints and spoken formatting.
+**Current milestone — Phase 3.4 implemented on `dev`.** Offline dictation now has tray controls, a global recording shortcut, a floating status window and optional insertion into supported Windows text fields.
 
-**Next step** — Check microphone behavior in quiet and noisy rooms and test the native file picker on a disconnected desktop. Phase 3.4 covers system integration.
+**Next step** — Check physical microphone behavior, tray actions and insertion with a disposable local document on Windows. Phase 4 covers test cover sheets.
 
 ## Phase 1 · Foundation
 
@@ -59,7 +59,12 @@ Synthetic audio checks exercised all five formats and the preview worker with th
 
 ### 3.4 · System integration
 
-- [ ] Add tray controls, global shortcuts, a recording indicator and opt-in text insertion.
+- [x] Add a system tray menu with window and dictation controls.
+- [x] Register Ctrl+Alt+D while desktop dictation is enabled.
+- [x] Show a floating recording, pause and processing indicator without transcript content.
+- [x] Add opt-in Windows insertion of the latest microphone result via Ctrl+Alt+I. Expire the offer after 60 seconds or one attempt.
+
+Windows shortcut registration was checked in the compiled application. Automated tests cover native recording controls, shortcut conflicts, session cleanup, insertion expiry and Unicode event generation. End-to-end recording and insertion into external applications, along with macOS and Linux runtime behavior, remain unverified.
 
 ## Phase 4 · Test cover sheets
 

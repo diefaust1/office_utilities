@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { invoke } from "@tauri-apps/api/core";
 import { Dictation } from "./Dictation";
@@ -9,6 +9,13 @@ function Workspace() {
   return <Dictation text={text} setText={setText} />;
 }
 
+let dispatchDesktop: () => void;
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (_event, listener) => {
+    dispatchDesktop = listener;
+    return vi.fn();
+  }),
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
   isTauri: () => true,
@@ -19,6 +26,7 @@ afterEach(() => {
 });
 
 function mockDesktop(installed = true, autoPaused = false) {
+  let paused = autoPaused;
   let finish: (result: string | null) => void;
   vi.mocked(invoke).mockImplementation(
     async (command, args: any): Promise<any> => {
@@ -39,12 +47,20 @@ function mockDesktop(installed = true, autoPaused = false) {
             elapsed: 61,
             processing: false,
             autoPaused,
+            paused,
             preview: "Preview only",
           };
+        case "configure_desktop":
+        case "offer_insertion":
+        case "hide_to_tray":
         case "save_transcript":
           return true;
         case "control_dictation":
-          if (args.action === "resume") autoPaused = false;
+          if (args.action === "resume") {
+            autoPaused = false;
+            paused = false;
+          }
+          if (args.action === "pause") paused = true;
           if (args.action === "stop") finish("Guten Morgen");
           if (args.action === "discard") finish(null);
           return;
@@ -188,4 +204,46 @@ it("shows automatic pause and keeps provisional text out of the editor", async (
   await screen.findByText("Pause");
   await user.click(screen.getByText("Discard"));
   expect(screen.queryByText("Preview only")).toBeNull();
+});
+
+it("runs tray commands only after opt-in and disarms on leaving", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  const view = render(<Workspace />);
+  await screen.findByText("Ready offline");
+  await user.click(screen.getByLabelText("Desktop dictation"));
+  await user.click(await screen.findByText("Hide to tray"));
+  expect(invoke).toHaveBeenCalledWith("hide_to_tray");
+  await act(async () => dispatchDesktop());
+  await user.click(await screen.findByText("Stop and transcribe"));
+  await screen.findByDisplayValue("Guten Morgen");
+  expect(invoke).not.toHaveBeenCalledWith("offer_insertion", expect.anything());
+  await user.click(screen.getByLabelText("Allow insertion into other apps"));
+  await act(async () => dispatchDesktop());
+  await user.click(await screen.findByText("Stop and transcribe"));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("offer_insertion", {
+      text: "Guten Morgen",
+    }),
+  );
+  await user.type(screen.getByRole("textbox", { name: "Transcript" }), "!");
+  expect(invoke).toHaveBeenCalledWith("offer_insertion", { text: "" });
+  view.unmount();
+  expect(invoke).toHaveBeenCalledWith("configure_desktop", {
+    active: false,
+    insert: false,
+  });
+});
+it("reports shortcut conflicts and leaves recording off", async () => {
+  mockDesktop();
+  render(<Workspace />);
+  await screen.findByText("Ready offline");
+  vi.mocked(invoke).mockRejectedValueOnce("Shortcut unavailable");
+  await userEvent.click(screen.getByLabelText("Desktop dictation"));
+  await screen.findByText("Shortcut unavailable");
+  expect(screen.queryByText("Hide to tray")).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith(
+    "record_dictation",
+    expect.anything(),
+  );
 });
