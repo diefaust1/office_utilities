@@ -77,7 +77,9 @@ npm ci
 npm run build:desktop
 ```
 
-The desktop build refreshes the executable in `installation/`. Close the running app before rebuilding. For development with live reload, use `npm run tauri dev`.
+Close the running app before rebuilding. `npm run build:desktop` copies the optimized release executable from `target/release/` to `installation/`. On Windows it opens without a console window.
+
+For development, use `npm run tauri dev` for live reload or `npm run build:desktop:debug` for a standalone debug executable in `target/debug/`. Both leave the release copy in `installation/` unchanged.
 
 For a browser preview, run `npm run dev`. This preview uses browser storage. The desktop app saves the theme in its own local preferences file.
 
@@ -89,7 +91,7 @@ cargo test --workspace --locked
 npm run build:desktop
 ```
 
-The last command embeds the frontend in a debug executable and copies it from `target/debug/` to `installation/`. The executable needs the platform webview and runs without a development server.
+Both standalone builds embed the frontend and use the platform webview. They run without a development server.
 
 After building, run `npm run test:e2e` with Microsoft Edge installed. The tests generate synthetic PDFs, run a local preview server and inspect the exported PDFs and ZIP. They do not operate the desktop Save dialog.
 
