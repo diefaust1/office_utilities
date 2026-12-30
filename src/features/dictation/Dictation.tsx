@@ -18,6 +18,15 @@ import { formatSpeech, commandList } from "./formatting";
 import { useDesktop, DesktopControls } from "./DesktopControls";
 import { Transcript } from "./Transcript";
 import type { Dispatch, SetStateAction } from "react";
+const hintsKey = "dictation.savedVocabulary";
+function loadHints() {
+  try {
+    return localStorage.getItem(hintsKey) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 type RecordingStatus = {
   level: number;
   elapsed: number;
@@ -37,14 +46,25 @@ export function Dictation({
   const desktop = isTauri();
   const [devices, setDevices] = useState<string[]>([]);
   const [device, setDevice] = useState("");
-  const [language, setLanguage] = useState("en");
+  const [language, setLanguage] = useState("mixed");
   const [model, setModel] = useState<"loading" | "ready" | "missing">(
     "loading",
   );
   const [status, setStatus] = useState<Status>("idle");
   const [previewEnabled, setPreviewEnabled] = useState(true);
   const [commands, setCommands] = useState(false);
-  const [vocabulary, setVocabulary] = useState("");
+  const [savedHints, setSavedHints] = useState(loadHints);
+  const [vocabulary, setVocabulary] = useState(savedHints);
+  function saveHints(value: string) {
+    try {
+      if (value) localStorage.setItem(hintsKey, value);
+      else localStorage.removeItem(hintsKey);
+      setSavedHints(value);
+      setVocabulary(value);
+    } catch {
+      setError("Could not update vocabulary on this device.");
+    }
+  }
   const [silenceSeconds, setSilenceSeconds] = useState(0);
   const [preview, setPreview] = useState("");
   const liveText = useRef<HTMLParagraphElement>(null);
@@ -244,7 +264,7 @@ export function Dictation({
     <>
       <h1>Offline dictation</h1>
       <p>
-        Dictate or import audio in English or German. Each result adds a
+        Dictate or import audio in English, German or both. Each result adds a
         paragraph.
       </p>
       {!desktop ? (
@@ -332,11 +352,24 @@ export function Dictation({
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                 >
+                  <option value="mixed">Mixed German/English</option>
+                  <option value="auto">Automatic</option>
                   <option value="en">English</option>
                   <option value="de">Deutsch</option>
                 </select>
               </label>
             </div>
+            {language === "mixed" && (
+              <p className="mt-2 text-sm">
+                Pause briefly when switching languages. Add hints for German or
+                English words used mid-sentence.
+              </p>
+            )}
+            {language === "auto" && (
+              <p className="mt-2 text-sm">
+                Whisper detects one main language for the final transcript.
+              </p>
+            )}
             <fieldset
               disabled={busy}
               className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm disabled:opacity-70"
@@ -392,6 +425,27 @@ export function Dictation({
                   spellCheck={false}
                 />
               </label>
+              <div className="flex flex-wrap gap-2 items-center">
+                <Button
+                  variant="outline"
+                  disabled={
+                    !vocabulary.trim() || vocabulary.trim() === savedHints
+                  }
+                  onClick={() => saveHints(vocabulary.trim())}
+                >
+                  Save hints locally
+                </Button>
+                {savedHints && (
+                  <Button variant="outline" onClick={() => saveHints("")}>
+                    Forget saved hints
+                  </Button>
+                )}
+                <span className="text-xs" role="status">
+                  {savedHints && savedHints === vocabulary.trim()
+                    ? "Hints saved on this device."
+                    : "Unsaved hints clear when you leave dictation."}
+                </span>
+              </div>
             </fieldset>
             {!devices.length && (
               <p className="text-sm mt-3">

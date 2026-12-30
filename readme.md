@@ -25,7 +25,7 @@ Documents are processed in memory. Large files can exhaust available memory. Pro
 
 ## Offline dictation
 
-1. Open **Offline dictation** in the desktop app, select a microphone and choose English or Deutsch.
+1. Open **Offline dictation** in the desktop app, select a microphone and keep **Mixed German/English** or select another language mode.
 2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden, unless you enabled desktop dictation.
 3. Choose **Stop and transcribe** to process the audio locally. At 30 minutes of captured audio, the app starts transcription automatically. **Discard** cancels capture or processing. Leaving the tool discards unfinished recordings.
 4. Edit the text in **Transcript**. Each new transcription appends a paragraph. You can switch tools without losing the completed draft. Use **Clear** to remove it. Closing the app loses unsaved text.
@@ -35,13 +35,21 @@ The app reserves about 110 MiB for a recording, processes it in memory and wipes
 
 The CPU engine uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp). On a new machine, obtain [ggml-small.bin](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.bin) once, or bring it on a USB drive. Choose **Import model**. The app verifies the original multilingual Small file against a pinned SHA-256 digest and stores it in the local app data folder under `models/ggml-small.bin`. It does not download the model or send audio to a service. English-only and quantized variants are unsupported.
 
+### Language modes
+
+- **Mixed German/English** is the default. Whisper Small compares German and English after quiet gaps of about 0.75 seconds. It groups short phrases and checks less frequently on long recordings to limit CPU use. Background noise can hide pauses. For individual words within a sentence, add vocabulary hints.
+- **Automatic** lets Whisper detect one main language for the final recording or file. The live preview may make a different guess on shorter audio.
+- **English** and **Deutsch** keep a fixed language throughout.
+
+All modes run locally with translation disabled. Whisper can still misspell or translate individual words. Mixed takes additional processing time.
+
 ### Advanced transcription
 
 - **Live preview** is on by default. During recording Whisper revises the recent audio every few seconds or after a quiet gap. The preview may lag, repeat or change words, especially on slower CPUs. Turn it off to save CPU time. Only the full pass after stopping adds text to the draft.
 - **Pause after silence** defaults to Off. Choose 5, 10 or 20 seconds to release the microphone after sustained quiet. Click **Resume** to continue. This uses volume, so background noise can keep the recorder active and quiet voices may trigger a pause.
 - **Transcribe file** opens a local file picker for WAV, MP3, FLAC, Ogg Vorbis and M4A (AAC). Select the spoken language first. Files over 30 minutes are rejected. The app reads the original without changing it and does not open the microphone.
-- **Vocabulary hints** accepts up to 120 characters of names or terms, such as `Köln, Physik, Pythagoras`. The words guide recognition but cannot guarantee the spelling. Hints are cleared when you leave dictation.
-- **Spoken formatting** defaults to Off. When enabled, matching words in recordings and imported files are converted to formatting. For example, “Notes new paragraph first question mark” produces two paragraphs ending in “first?”. Disable this option to preserve literal command words.
+- **Vocabulary hints** accepts up to 120 characters of names or terms, such as `Köln, Physik, Pythagoras`. The words guide recognition but cannot guarantee the spelling. Hints are temporary unless you choose **Save hints locally**. This stores them as plain text in the app’s local webview storage for future sessions. **Forget saved hints** removes the saved list and clears the field.
+- **Spoken formatting** defaults to Off. Mixed and Automatic recognize commands in both languages. When enabled, matching words in recordings and imported files are converted to formatting. For example, “Notes new paragraph first question mark” produces two paragraphs ending in “first?”. Disable this option to preserve literal command words.
 
 | Result | English | German |
 | --- | --- | --- |

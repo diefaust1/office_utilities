@@ -1,6 +1,6 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 3.4 implemented on `dev`.** Offline dictation now has tray controls, a global recording shortcut, a floating status window and optional insertion into supported Windows text fields.
+**Current milestone — Phase 3.5 implemented on `dev`.** Offline dictation defaults to Mixed German/English with the multilingual Whisper Small model.
 
 **Next step** — Check physical microphone behavior, tray actions and insertion with a disposable local document on Windows. Phase 4 covers test cover sheets.
 
@@ -65,6 +65,15 @@ Synthetic audio checks exercised all five formats and the preview worker with th
 - [x] Add opt-in Windows insertion of the latest microphone result via Ctrl+Alt+I. Expire the offer after 60 seconds or one attempt.
 
 Windows shortcut registration was checked in the compiled application. Automated tests cover native recording controls, shortcut conflicts, session cleanup, insertion expiry and Unicode event generation. End-to-end recording and insertion into external applications, along with macOS and Linux runtime behavior, remain unverified.
+
+### 3.5 · Mixed German/English dictation
+
+- [x] Reassess German and English at pauses in Mixed mode, with bilingual prompts and translation disabled.
+- [x] Offer Automatic, English and Deutsch for previews, recordings and files.
+- [x] Support both sets of spoken commands in Mixed and Automatic.
+- [x] Let users explicitly save or forget vocabulary hints on this device.
+
+Synthetic speech tests covered switching languages after a pause and using German nouns in an English sentence. Individual terms were more accurate with vocabulary hints. Real microphone accuracy still needs checking.
 
 ## Phase 4 · Test cover sheets
 

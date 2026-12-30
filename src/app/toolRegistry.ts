@@ -19,7 +19,7 @@ export const tools = [
     icon: Mic,
     phase: 3,
     description:
-      "Dictate in German or English, edit your transcript and export it as text or Markdown.",
+      "Dictate in German, English or both, edit your transcript and export it as text or Markdown.",
     features: [],
   },
   {

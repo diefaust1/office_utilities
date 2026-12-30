@@ -25,3 +25,12 @@ it("preserves literal phrases when disabled and avoids substrings", () => {
     "Der Treffpunkt ist Köln.",
   );
 });
+
+it.each(["mixed", "auto"])("uses both command sets for %s", (language) => {
+  expect(formatSpeech("Hello neue Zeile Danke full stop", language, true)).toBe(
+    "Hello\nDanke.",
+  );
+  expect(
+    formatSpeech("Hello neue Zeile Danke full stop", language, false),
+  ).toBe("Hello neue Zeile Danke full stop");
+});

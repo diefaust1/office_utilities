@@ -363,8 +363,8 @@ pub async fn record_dictation(
     settings: Settings,
 ) -> Result<Option<String>, String> {
     let ctx = model.ready()?;
-    if !matches!(settings.language.as_str(), "en" | "de") {
-        return Err("Select English or German.".into());
+    if !matches!(settings.language.as_str(), "en" | "de" | "mixed" | "auto") {
+        return Err("Unknown dictation language.".into());
     }
     if settings.vocabulary.chars().count() > 120 || settings.vocabulary.contains('\0') {
         return Err("Use up to 120 characters of vocabulary hints.".into());

@@ -22,6 +22,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.resetAllMocks();
 });
 
@@ -173,7 +174,7 @@ it("imports a file with local hints and optional commands without starting the m
   expect(invoke).toHaveBeenCalledWith("record_dictation", {
     device: null,
     settings: {
-      language: "en",
+      language: "mixed",
       live: true,
       fromFile: true,
       silenceSeconds: 10,
@@ -247,3 +248,38 @@ it("reports shortcut conflicts and leaves recording off", async () => {
     expect.anything(),
   );
 });
+
+it("remembers hints locally only on request and can forget them", async () => {
+  mockDesktop();
+  const user = userEvent.setup();
+  const first = render(<Workspace />);
+  await screen.findByText("Ready offline");
+  const input = screen.getByLabelText("Vocabulary hints");
+  await user.type(input, "Köln");
+  expect(localStorage.getItem("dictation.savedVocabulary")).toBeNull();
+  await user.click(screen.getByText("Save hints locally"));
+  first.unmount();
+  render(<Workspace />);
+  await screen.findByDisplayValue("Köln");
+  await user.click(screen.getByText("Forget saved hints"));
+  expect(localStorage.getItem("dictation.savedVocabulary")).toBeNull();
+  expect(screen.queryByDisplayValue("Köln")).toBeNull();
+});
+
+it.each(["auto", "en"])(
+  "accepts %s in place of the mixed default",
+  async (language) => {
+    mockDesktop();
+    const user = userEvent.setup();
+    render(<Workspace />);
+    await screen.findByText("Ready offline");
+    await user.selectOptions(screen.getByLabelText("Language"), language);
+    await user.click(screen.getByText("Transcribe file"));
+    expect(invoke).toHaveBeenCalledWith(
+      "record_dictation",
+      expect.objectContaining({
+        settings: expect.objectContaining({ language }),
+      }),
+    );
+  },
+);

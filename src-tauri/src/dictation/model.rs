@@ -107,6 +107,47 @@ unsafe extern "C" fn abort_requested(data: *mut std::ffi::c_void) -> bool {
     signal.load(std::sync::atomic::Ordering::Relaxed) == super::CANCEL
 }
 
+// Keep short phrases together and limit the number of encoder passes on long files.
+fn phrases(samples: &[f32]) -> Vec<&[f32]> {
+    use super::RATE;
+    const FRAME: usize = RATE / 50;
+    let minimum = (RATE * 2).max(samples.len() / 120);
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut quiet = 0;
+    let mut heard = false;
+    for (i, frame) in samples.as_chunks::<FRAME>().0.iter().enumerate() {
+        if frame.iter().map(|x| x * x).sum::<f32>() < 0.003_f32.powi(2) * FRAME as f32 {
+            quiet += FRAME;
+            continue;
+        }
+        let end = i * FRAME;
+        if !heard && quiet >= RATE {
+            start = end - RATE / 4;
+        }
+        if heard
+            && quiet >= RATE * 3 / 4
+            && end - start >= minimum
+            && samples.len() - end >= RATE / 2
+        {
+            parts.push(&samples[start..end - quiet + RATE / 4]);
+            start = end - RATE / 4;
+        }
+        heard = true;
+        quiet = 0;
+    }
+    let end = samples.len() - quiet.saturating_sub(RATE / 4);
+    if !heard {
+        return parts;
+    }
+    if end - start >= RATE / 2 {
+        parts.push(&samples[start..end]);
+    } else {
+        parts.push(&samples[start..]);
+    }
+    parts
+}
+
 pub fn recognize(
     ctx: &WhisperContext,
     samples: &[f32],
@@ -114,45 +155,81 @@ pub fn recognize(
     signal: &std::sync::atomic::AtomicU8,
     vocabulary: &str,
 ) -> Result<String, String> {
-    if !matches!(language, "en" | "de") {
-        return Err("Select English or German.".into());
-    }
     if samples.len() < 8000 || !samples.iter().any(|v| v.abs() > 0.003) {
         return Err("No clear audio detected. Try speaking closer to the microphone.".into());
     }
     let mut state = ctx.create_state().map_err(|_| "Cannot start Whisper.")?;
-    let tokens = if vocabulary.trim().is_empty() {
+    let mut prompt = String::new();
+    let mut parts = vec![samples];
+    let mut pair = None;
+    if language == "mixed" {
+        prompt.push_str(" We use German words like Bahnhof and Universität in English. Wir verwenden English words im Deutschen.");
+        parts = phrases(samples);
+        pair = Some((
+            whisper_rs::get_lang_id("en").ok_or("English unavailable.")? as usize,
+            whisper_rs::get_lang_id("de").ok_or("German unavailable.")? as usize,
+        ));
+    }
+    if !vocabulary.trim().is_empty() {
+        prompt.push(' ');
+        prompt.push_str(vocabulary.trim());
+    }
+    let tokens = if prompt.is_empty() {
         Vec::new()
     } else {
-        ctx.tokenize(&format!(" {}", vocabulary.trim()), 512)
+        ctx.tokenize(&prompt, 512)
             .map_err(|_| "Could not tokenize vocabulary hints.")?
     };
-    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    if !tokens.is_empty() {
-        params.set_tokens(&tokens)
+    let mut text = String::new();
+    for samples in parts {
+        if signal.load(std::sync::atomic::Ordering::Relaxed) == super::CANCEL {
+            return Err("Dictation cancelled.".into());
+        }
+        let selected = if let Some((en, de)) = pair {
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+            state
+                .pcm_to_mel(samples, threads)
+                .map_err(|_| "Could not analyze speech.")?;
+            let (_, scores) = state
+                .lang_detect(0, threads)
+                .map_err(|_| "Could not detect language.")?;
+            Some(if scores[de] > scores[en] { "de" } else { "en" })
+        } else {
+            (language != "auto").then_some(language)
+        };
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        if !tokens.is_empty() {
+            params.set_tokens(&tokens)
+        }
+        params.set_language(selected);
+        params.set_translate(false);
+        params.set_no_context(true);
+        params.set_print_special(false);
+        params.set_print_progress(false);
+        params.set_print_realtime(false);
+        params.set_print_timestamps(false);
+        // SAFETY: Whisper runs the callback only during full(). The callback reads
+        // an atomic, never mutates the pointer, and the borrowed signal outlives params.
+        unsafe {
+            params.set_abort_callback_user_data(std::ptr::from_ref(signal).cast_mut().cast());
+            params.set_abort_callback(Some(abort_requested));
+        }
+        state
+            .full(params, samples)
+            .map_err(|_| "Whisper could not process this recording.")?;
+        let phrase = state
+            .as_iter()
+            .map(|s| s.to_string())
+            .collect::<String>()
+            .trim()
+            .to_owned();
+        if !phrase.is_empty() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&phrase);
+        }
     }
-    params.set_language(Some(language));
-    params.set_translate(false);
-    params.set_no_context(true);
-    params.set_print_special(false);
-    params.set_print_progress(false);
-    params.set_print_realtime(false);
-    params.set_print_timestamps(false);
-    // SAFETY: Whisper runs the callback only during full(). The callback reads
-    // an atomic, never mutates the pointer, and the borrowed signal outlives params.
-    unsafe {
-        params.set_abort_callback_user_data(std::ptr::from_ref(signal).cast_mut().cast());
-        params.set_abort_callback(Some(abort_requested));
-    }
-    state
-        .full(params, samples)
-        .map_err(|_| "Whisper could not process this recording.")?;
-    let text = state
-        .as_iter()
-        .map(|s| s.to_string())
-        .collect::<String>()
-        .trim()
-        .to_owned();
     if text.is_empty() {
         return Err("No speech detected. Try again.".into());
     }
@@ -162,6 +239,33 @@ pub fn recognize(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mixed_splits_only_at_sustained_quiet_and_keeps_both_voices() {
+        use super::super::RATE;
+        let mut audio = vec![0.1; 3 * RATE];
+        audio.extend(vec![0.; RATE / 2]);
+        audio.extend(vec![0.2; RATE]);
+        audio.extend(vec![0.; RATE]);
+        audio.extend(vec![-0.1; RATE]);
+        let parts = phrases(&audio);
+        assert_eq!(parts.len(), 2);
+        assert!(parts[0].contains(&0.1) && parts[0].contains(&0.2));
+        assert!(parts[1].contains(&-0.1));
+        assert_eq!(parts[0].last(), Some(&0.));
+        assert_eq!(parts[1].first(), Some(&0.));
+    }
+
+    #[test]
+    fn mixed_ignores_long_silent_edges() {
+        use super::super::RATE;
+        let mut audio = vec![0.; RATE * 9];
+        assert!(phrases(&audio).is_empty());
+        audio[4 * RATE..5 * RATE].fill(0.1);
+        let parts = phrases(&audio);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].len(), RATE * 3 / 2);
+    }
+
     #[test]
     fn rejects_wrong_model_before_loading() {
         assert_eq!(
@@ -189,7 +293,14 @@ mod tests {
             .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
             .collect();
         let language = std::env::var("WHISPER_LANGUAGE").unwrap_or_else(|_| "en".into());
-        let result = recognize(&ctx, &samples, &language, &Default::default(), "Whisper").unwrap();
+        let result = recognize(
+            &ctx,
+            &samples,
+            &language,
+            &Default::default(),
+            &std::env::var("WHISPER_HINTS").unwrap_or_default(),
+        )
+        .unwrap();
         for word in std::env::var("WHISPER_EXPECT").unwrap().split('|') {
             assert!(
                 result.to_lowercase().contains(word),
@@ -212,7 +323,7 @@ mod tests {
             load(&verified_model(Path::new(&std::env::var("WHISPER_SMALL").unwrap())).unwrap())
                 .unwrap();
         let settings = Settings {
-            language: "en".into(),
+            language: "mixed".into(),
             vocabulary: "microphone, family".into(),
             live: true,
             from_file: false,
@@ -249,7 +360,7 @@ mod tests {
                 let result = recognize(
                     &ctx,
                     &audio.samples,
-                    "en",
+                    &settings.language,
                     &session.signal,
                     &settings.vocabulary,
                 )

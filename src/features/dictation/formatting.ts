@@ -21,6 +21,9 @@ const commands: Record<string, Record<string, string>> = {
   },
 };
 
+commands.mixed = { ...commands.en, ...commands.de };
+commands.auto = commands.mixed;
+
 export function commandList(language: string) {
   return Object.keys(commands[language]).join(" · ");
 }
