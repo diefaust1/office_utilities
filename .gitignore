@@ -1,6 +1,8 @@
 node_modules/
 dist/
 target/
+/bin/office-utilities.exe
+/bin/office-utilities
 src-tauri/gen/
 *.log
 .env*

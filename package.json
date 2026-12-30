@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:desktop": "tauri build --debug --no-bundle -- --locked",
+    "postbuild:desktop": "node scripts/copy-desktop.mjs",
     "test": "vitest run",
     "tauri": "tauri",
     "test:e2e": "playwright test"
