@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Download, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
@@ -47,9 +48,16 @@ export function Transcript({
   return (
     <section className="card mt-5 p-5">
       <div className="flex items-center justify-between mb-3">
-        <h2>
-          <label htmlFor="transcript">Transcript</label>
-        </h2>
+        <div className="flex items-center gap-1">
+          <h2>
+            <label htmlFor="transcript">Transcript</label>
+          </h2>
+          <Help topic="the transcript">
+            Edit your draft here or type your own notes. Drafts stay in memory
+            until cleared or the app closes. Your system clipboard may keep or
+            sync copied text.
+          </Help>
+        </div>
         <span className="text-sm text-muted">
           {words} {words === 1 ? "word" : "words"}
         </span>
@@ -65,7 +73,7 @@ export function Transcript({
           update(e.target.value);
         }}
         className="block w-full min-h-40 resize-y border border-line rounded-lg bg-background p-3 leading-relaxed focus:outline-primary"
-        placeholder="Stop recording to add the transcript here, or type your own notes."
+        placeholder="Your transcript…"
       />
       <div className="mt-4 flex flex-wrap gap-2 items-center">
         {confirm ? (
@@ -125,10 +133,6 @@ export function Transcript({
           {message}
         </p>
       )}
-      <p className="text-xs mt-3">
-        Drafts stay in memory until cleared or the app closes. Your system
-        clipboard may keep or sync copied text.
-      </p>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -146,10 +147,19 @@ export function DesktopControls({
       {navigator.platform.startsWith("Win") && (
         <section className="card mt-4 p-4 text-sm">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <PanelsTopLeft size={18} />
-              Active Overlay
-            </h2>
+            <div className="flex items-center gap-1">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <PanelsTopLeft size={18} />
+                Active Overlay
+              </h2>
+              <Help topic="Active Overlay">
+                Select a field in another app and click Dictate on the floating
+                bar. Click Stop to transcribe. The overlay types into the same
+                supported field and keeps a copy in Transcript. Recording
+                continues while minimized. Leaving dictation turns off the
+                overlay.
+              </Help>
+            </div>
             <Button
               size="sm"
               variant={system.overlay ? "outline" : "default"}
@@ -159,29 +169,27 @@ export function DesktopControls({
               {system.overlay ? "Deactivate overlay" : "Activate overlay"}
             </Button>
           </div>
-          <p className="mt-2 text-xs leading-relaxed">
-            Select a text field in another app, then click Dictate on the
-            floating bar. Click Stop to transcribe. The overlay types into the
-            same supported field and always keeps a copy in Transcript.
-          </p>
-          <p className="mt-1 text-xs leading-relaxed">
-            Recording continues while minimized. Leave dictation to turn off the
-            overlay.
-          </p>
         </section>
       )}
       <section className="card mt-4 p-4 text-sm">
         <div className="flex gap-3 items-center justify-between flex-wrap">
-          <label className="flex gap-2 items-center font-semibold">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={system.enabled}
-              disabled={busy || system.changing}
-              onChange={(e) => system.configure(e.target.checked, false)}
-            />
-            Desktop dictation
-          </label>
+          <div className="flex items-center gap-1">
+            <label className="flex gap-2 items-center font-semibold">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={system.enabled}
+                disabled={busy || system.changing}
+                onChange={(e) => system.configure(e.target.checked, false)}
+              />
+              Desktop dictation
+            </label>
+            <Help topic="desktop dictation">
+              Press <strong>Ctrl+Alt+D</strong> to start or stop recording from
+              another app. Recording continues while hidden. Leaving dictation
+              disables the shortcuts.
+            </Help>
+          </div>
           {(system.enabled || system.overlay) && (
             <Button
               variant="outline"
@@ -195,14 +203,9 @@ export function DesktopControls({
             </Button>
           )}
         </div>
-        <p className="mt-2 text-xs">
-          Use <strong>Ctrl+Alt+D</strong> to start or stop from another app.
-          When enabled, recording continues while hidden. Leaving Dictation
-          disables the shortcuts.
-        </p>
         {system.enabled && system.supported && (
-          <>
-            <label className="mt-3 flex gap-2 items-center font-medium">
+          <div className="flex items-center gap-1 mt-3">
+            <label className="flex gap-2 items-center font-medium">
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
@@ -212,13 +215,13 @@ export function DesktopControls({
               />
               Allow insertion into other apps
             </label>
-            <p className="mt-1 text-xs">
+            <Help topic="insertion into other apps">
               After recording, focus a text field and press{" "}
               <strong>Ctrl+Alt+I</strong> within 60 seconds to type the latest
               result once. Line breaks become spaces. Editing the draft cancels
               insertion.
-            </p>
-          </>
+            </Help>
+          </div>
         )}
         {system.error && (
           <p role="alert" className="mt-2">

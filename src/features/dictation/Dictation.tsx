@@ -1,3 +1,4 @@
+import { Help } from "./Help";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
@@ -277,18 +278,23 @@ export function Dictation({
   }
   return (
     <>
-      <h1>Offline dictation</h1>
-      <p>
-        Dictate or import audio in English, German or both. Each result adds a
-        paragraph.
-      </p>
+      <div className="flex items-center gap-2">
+        <h1>Offline dictation</h1>
+        <Help topic="offline dictation">
+          Dictate or import audio in English, German or both. Each result adds a
+          paragraph. Leaving this tool cancels any recording or transcription in
+          progress.
+        </Help>
+      </div>
       {!desktop ? (
         <section className="card mt-8 p-6">
-          <h2>Desktop app required</h2>
-          <p>
-            Open Office Utilities on your computer to use the microphone and the
-            local Whisper model.
-          </p>
+          <div className="flex items-center gap-1">
+            <h2>Desktop app required</h2>
+            <Help topic="the desktop app">
+              Open Office Utilities on your computer to use the microphone and
+              the local Whisper model.
+            </Help>
+          </div>
         </section>
       ) : (
         <>
@@ -296,9 +302,14 @@ export function Dictation({
             <div className="rounded-xl bg-accent p-3 text-primary">
               <AudioLines />
             </div>
-            <div className="flex-1 min-w-44">
+            <div className="flex flex-1 items-center gap-1 min-w-44">
               <h2>Whisper Small</h2>
-              <p className="text-sm">Multilingual · 465 MiB · whisper.cpp</p>
+              <Help topic="Whisper Small">
+                The multilingual model runs offline with whisper.cpp and takes
+                465 MiB. Import the original ggml-small.bin from this computer
+                or a USB drive. The app verifies the file and keeps a local
+                copy.
+              </Help>
             </div>
             <span
               role="status"
@@ -317,11 +328,6 @@ export function Dictation({
             </span>
             {model === "missing" && (
               <>
-                <p className="text-sm w-full">
-                  Import the original multilingual ggml-small.bin from this
-                  computer or a USB drive. The app verifies the file and keeps a
-                  local copy.
-                </p>
                 {modelError && (
                   <p role="alert" className="text-sm">
                     {modelError}
@@ -359,9 +365,19 @@ export function Dictation({
               >
                 <RefreshCw />
               </Button>
-              <label className="text-sm font-medium">
-                Language
+              <div className="text-sm font-medium">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="dictation-language">Language</label>
+                  <Help topic="language">
+                    {language === "mixed"
+                      ? "Pause briefly when switching languages. Add vocabulary hints for German or English words used mid-sentence."
+                      : language === "auto"
+                        ? "Whisper detects one main language for the final transcript."
+                        : "Whisper uses the selected language throughout. Choose Mixed German/English to switch languages."}
+                  </Help>
+                </div>
                 <select
+                  id="dictation-language"
                   disabled={busy}
                   className="mt-2 block bg-background rounded-md border border-line p-2"
                   value={language}
@@ -372,35 +388,29 @@ export function Dictation({
                   <option value="en">English</option>
                   <option value="de">Deutsch</option>
                 </select>
-              </label>
+              </div>
             </div>
-            {language === "mixed" && (
-              <p className="mt-2 text-sm">
-                Pause briefly when switching languages. Add hints for German or
-                English words used mid-sentence.
-              </p>
-            )}
-            {language === "auto" && (
-              <p className="mt-2 text-sm">
-                Whisper detects one main language for the final transcript.
-              </p>
-            )}
-            <fieldset
-              disabled={busy}
-              className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm disabled:opacity-70"
-            >
-              <label className="flex items-center gap-2">
-                <input
-                  className="size-4 accent-primary"
-                  type="checkbox"
-                  checked={previewEnabled}
-                  onChange={(e) => setPreviewEnabled(e.target.checked)}
-                />
-                Live preview
-              </label>
+            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+              <div className="flex items-center gap-1">
+                <label className="flex items-center gap-2">
+                  <input
+                    disabled={busy}
+                    className="size-4 accent-primary"
+                    type="checkbox"
+                    checked={previewEnabled}
+                    onChange={(e) => setPreviewEnabled(e.target.checked)}
+                  />
+                  Live preview
+                </label>
+                <Help topic="live preview">
+                  Speak for a few seconds to see a draft. The final transcript
+                  may differ.
+                </Help>
+              </div>
               <label className="flex items-center gap-2">
                 Pause after silence
                 <select
+                  disabled={busy}
                   className="bg-background rounded-md border border-line p-1.5"
                   value={silenceSeconds}
                   onChange={(e) => setSilenceSeconds(Number(e.target.value))}
@@ -413,60 +423,78 @@ export function Dictation({
                   ))}
                 </select>
               </label>
-              <label className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
+                <label className="flex items-center gap-2">
+                  <input
+                    className="size-4 accent-primary"
+                    type="checkbox"
+                    disabled={busy}
+                    checked={commands}
+                    onChange={(e) => setCommands(e.target.checked)}
+                  />
+                  Spoken formatting
+                </label>
+                <Help topic="spoken formatting">
+                  Say these phrases to format recordings or imported audio.
+                  <span className="block mt-2 text-[#b5e9d9]">
+                    {commandList(language)}
+                  </span>
+                </Help>
+              </div>
+              <div className="w-full flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1">
+                  <label htmlFor="dictation-hints">Vocabulary hints</label>
+                  <Help topic="vocabulary hints">
+                    Separate names and terms with commas. Use up to 120
+                    characters. Unsaved hints clear when you leave dictation.
+                    Saved hints stay on this device until you forget them.
+                  </Help>
+                </div>
                 <input
-                  className="size-4 accent-primary"
-                  type="checkbox"
-                  checked={commands}
-                  onChange={(e) => setCommands(e.target.checked)}
-                />
-                Spoken formatting
-              </label>
-              {commands && (
-                <p className="w-full text-xs">
-                  Say these phrases to format text, including in imported audio.{" "}
-                  {commandList(language)}
-                </p>
-              )}
-              <label className="w-full flex flex-wrap items-center gap-2">
-                Vocabulary hints
-                <input
+                  id="dictation-hints"
+                  disabled={busy}
                   className="flex-1 min-w-44 bg-background border border-line rounded-md p-2"
                   maxLength={120}
                   value={vocabulary}
                   onChange={(e) => setVocabulary(e.target.value)}
-                  placeholder="Names and terms, separated by commas"
+                  placeholder="Köln, Physik"
                   autoComplete="off"
                   spellCheck={false}
                 />
-              </label>
-              <div className="flex flex-wrap gap-2 items-center">
                 <Button
                   variant="outline"
                   disabled={
-                    !vocabulary.trim() || vocabulary.trim() === savedHints
+                    busy ||
+                    !vocabulary.trim() ||
+                    vocabulary.trim() === savedHints
                   }
                   onClick={() => saveHints(vocabulary.trim())}
                 >
                   Save hints locally
                 </Button>
                 {savedHints && (
-                  <Button variant="outline" onClick={() => saveHints("")}>
+                  <Button
+                    disabled={busy}
+                    variant="outline"
+                    onClick={() => saveHints("")}
+                  >
                     Forget saved hints
                   </Button>
                 )}
-                <span className="text-xs" role="status">
-                  {savedHints && savedHints === vocabulary.trim()
-                    ? "Hints saved on this device."
-                    : "Unsaved hints clear when you leave dictation."}
-                </span>
+                {savedHints && savedHints === vocabulary.trim() && (
+                  <span className="text-xs text-primary" role="status">
+                    Saved locally
+                  </span>
+                )}
               </div>
-            </fieldset>
+            </div>
             {!devices.length && (
-              <p className="text-sm mt-3">
-                No named inputs found. Check microphone permissions or try the
-                system default.
-              </p>
+              <div className="flex gap-1 items-center mt-3 text-sm text-muted">
+                No named inputs found
+                <Help topic="microphone access">
+                  Check microphone permissions or try the system default.
+                </Help>
+              </div>
             )}
             <div
               className="my-4 flex justify-between text-sm font-medium"
@@ -562,22 +590,24 @@ export function Dictation({
                     <Mic />
                     Start recording
                   </Button>
-                  <Button
-                    disabled={model !== "ready"}
-                    variant="outline"
-                    onClick={() => record(true)}
-                  >
-                    <FileAudio />
-                    Transcribe file
-                  </Button>
+                  <div className="flex gap-1 items-center">
+                    <Button
+                      disabled={model !== "ready"}
+                      variant="outline"
+                      onClick={() => record(true)}
+                    >
+                      <FileAudio />
+                      Transcribe file
+                    </Button>
+                    <Help topic="audio files">
+                      Recordings and files can be up to 30 minutes long.
+                      Supported formats include WAV, MP3, FLAC, Ogg Vorbis and
+                      M4A (AAC).
+                    </Help>
+                  </div>
                 </>
               )}
             </div>
-            <p className="mt-3 text-xs text-center">
-              Up to 30 minutes per recording or file. WAV, MP3, FLAC, Ogg Vorbis
-              and M4A (AAC). Leaving this tool cancels active recordings and
-              transcription.
-            </p>
             {previewEnabled && (capturing || preview) && (
               <div className="mt-4 border-t border-line pt-4">
                 <div className="text-sm font-semibold">Live preview</div>
@@ -586,8 +616,7 @@ export function Dictation({
                   className="text-sm mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words"
                   aria-live="polite"
                 >
-                  {preview ||
-                    "Speak for a few seconds. The final transcript may differ."}
+                  {preview || "Listening…"}
                 </p>
               </div>
             )}
