@@ -22,6 +22,8 @@ pub struct Settings {
     live: bool,
     silence_seconds: u32,
     from_file: bool,
+    #[cfg(windows)]
+    overlay_id: Option<u64>,
 }
 
 const RECORD: u8 = 0;
@@ -67,6 +69,11 @@ impl Session {
 pub struct Recorder(Mutex<Option<Arc<Session>>>);
 
 impl Recorder {
+    #[cfg(windows)]
+    pub fn is_busy(&self) -> bool {
+        self.0.lock().unwrap().is_some()
+    }
+
     // Stop capture natively even if the hidden editor is throttled. Only a new
     // recording needs the editor to provide its current microphone and settings.
     pub fn handle_desktop(&self, action: &str) -> bool {
@@ -362,6 +369,10 @@ pub async fn record_dictation(
     device: Option<String>,
     settings: Settings,
 ) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    if let Some(id) = settings.overlay_id {
+        crate::desktop::overlay::claim(&app, id)?;
+    }
     let ctx = model.ready()?;
     if !matches!(settings.language.as_str(), "en" | "de" | "mixed" | "auto") {
         return Err("Unknown dictation language.".into());
@@ -374,7 +385,7 @@ pub async fn record_dictation(
     }
     let session = Arc::new(Session {
         file: settings.from_file,
-        background: crate::desktop::enabled(&app),
+        background: crate::desktop::enabled(&app) || crate::desktop::overlay_enabled(&app),
         silence_seconds: if settings.from_file {
             0
         } else {

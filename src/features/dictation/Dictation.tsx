@@ -84,7 +84,7 @@ export function Dictation({
   const live = status === "recording";
   const capturing = live || status === "paused";
 
-  const system = useDesktop(() => {
+  const system = useDesktop((overlayId?: number) => {
     if (
       !changing &&
       !system.changing &&
@@ -92,7 +92,11 @@ export function Dictation({
       !recording.current &&
       model === "ready"
     ) {
-      void record(false);
+      void record(false, overlayId);
+    } else if (overlayId) {
+      void invoke("complete_overlay", { id: overlayId, text: null }).catch(
+        () => {},
+      );
     }
   });
 
@@ -133,6 +137,7 @@ export function Dictation({
     function visibility() {
       if (
         !system.active.current &&
+        !system.overlayActive.current &&
         document.hidden &&
         recording.current &&
         microphone.current
@@ -221,7 +226,8 @@ export function Dictation({
     };
   }, [capturing]);
 
-  async function record(fromFile: boolean) {
+  async function record(fromFile: boolean, overlayId?: number) {
+    let completed: string | null = null;
     if (recording.current) return;
     if (system.insert) void system.offer("");
     setPreview("");
@@ -236,6 +242,7 @@ export function Dictation({
       const result = await invoke<string | null>("record_dictation", {
         device: device || null,
         settings: {
+          ...(overlayId ? { overlayId } : {}),
           language,
           vocabulary: vocabulary.trim(),
           live: previewEnabled,
@@ -247,12 +254,20 @@ export function Dictation({
         const formatted = formatSpeech(result, language, commands);
         if (formatted) {
           setText((old) => (old ? old + "\n\n" + formatted : formatted));
-          if (!fromFile && system.insert) await system.offer(formatted);
+          if (overlayId) completed = formatted;
+          else if (!fromFile && system.insert) await system.offer(formatted);
         }
       }
     } catch (e) {
       if (recording.current) setError(String(e));
     } finally {
+      if (overlayId) {
+        try {
+          await invoke("complete_overlay", { id: overlayId, text: completed });
+        } catch {
+          setError("Overlay unavailable. Check your transcript.");
+        }
+      }
       recording.current = false;
       microphone.current = false;
       setPreview("");

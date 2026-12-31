@@ -26,7 +26,7 @@ Documents are processed in memory. Large files can exhaust available memory. Pro
 ## Offline dictation
 
 1. Open **Offline dictation** in the desktop app, select a microphone and keep **Mixed German/English** or select another language mode.
-2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden, unless you enabled desktop dictation.
+2. Choose **Start recording**. **Pause** releases the microphone and **Resume** continues the same recording. The timer counts captured speech and silence, excluding pauses. Hiding the app pauses capture when the webview reports it is hidden, unless you enabled Desktop dictation or Active Overlay.
 3. Choose **Stop and transcribe** to process the audio locally. At 30 minutes of captured audio, the app starts transcription automatically. **Discard** cancels capture or processing. Leaving the tool discards unfinished recordings.
 4. Edit the text in **Transcript**. Each new transcription appends a paragraph. You can switch tools without losing the completed draft. Use **Clear** to remove it. Closing the app loses unsaved text.
 5. Choose **Copy** or export the edited text as a new UTF-8 TXT or Markdown file. Markdown preserves any formatting characters you typed. The system clipboard may retain or sync text. Choose a local folder outside cloud sync for private exports.
@@ -59,12 +59,21 @@ All modes run locally with translation disabled. Whisper can still misspell or t
 | Punctuation | comma, full stop, colon | Komma, Punkt, Doppelpunkt |
 | Question or exclamation | question mark, exclamation mark | Fragezeichen, Ausrufezeichen |
 
+### Active Overlay on Windows
+
+1. Open **Offline dictation** and wait for **Ready offline**. Under **Active Overlay**, choose **Activate overlay**. The floating bar works independently of the desktop shortcuts. Drag its grip to move it. You can minimize the main window or use **Hide to tray**.
+2. Place the cursor in an editable field in another application. Click **Dictate**, speak and click **Stop**. Keep the same field focused through transcription. The bar shows recording time, processing and the result status without showing your words.
+3. Every completed result is appended to the current **Transcript**. Only recordings started on the bar can type automatically into another app. **Text sent** means Windows accepted the keystrokes. Check the destination because an app can ignore them. **Transcript only** means you should use the draft instead.
+4. Click **×** when idle or choose **Deactivate overlay** to close the bar. Leaving dictation disables it and cancels unfinished work. Export your draft before closing the app.
+
+The overlay checks the original field with Windows UI Automation. A detected focus change, an unsupported, read-only or password field, or a result longer than 4,096 UTF-16 units prevents automatic insertion. Line breaks and tabs become spaces in the destination. The draft keeps the formatting. The app does not use the clipboard or press Enter. Other apps may store or sync text as soon as it is typed.
+
 ### Desktop dictation
 
 1. Open **Offline dictation**, wait for **Ready offline**, and select **Desktop dictation**. The app registers **Ctrl+Alt+D** for this session. A shortcut conflict leaves the setting off.
 2. Choose **Hide to tray** or switch to another application. Press **Ctrl+Alt+D** to start a recording and again to stop and transcribe. The floating indicator shows status and elapsed time. It does not display speech or draft text.
 3. Use the Office Utilities tray menu to show or hide the window, open dictation, start or stop recording, pause, resume, discard or quit. Recording controls require desktop dictation. Switching tools disables the shortcuts. Closing the main window exits the app and loses unsaved drafts.
-4. On Windows, optionally select **Allow insertion into other apps** before recording. Once the indicator offers insertion, focus the intended text field and press **Ctrl+Alt+I** within 60 seconds. Keep the same field focused until the indicator changes. This sends only the latest microphone result once. It never uses the clipboard or automatically sends text when recording stops.
+4. On Windows, optionally select **Allow insertion into other apps** before recording. Once the indicator offers insertion, focus the intended text field and press **Ctrl+Alt+I** within 60 seconds. Keep the same field focused until the indicator changes. This sends only the latest microphone result once. This shortcut never uses the clipboard. Automatic insertion is separate and requires starting a recording with the overlay.
 
 Insertion checks for an enabled, focused edit or document control outside Office Utilities, rejects controls reported as password fields and checks focus again before typing. Windows and individual apps may block or ignore simulated input. Check the destination before retrying. Line breaks and tabs become spaces to avoid triggering actions. For multiline text, results over 4,096 UTF-16 units, imported files or unsupported destinations, use **Copy** or **Export**. Editing the draft, starting another recording or disabling desktop dictation cancels the offer. Other applications may store or sync inserted text.
 

@@ -6,8 +6,9 @@ use windows::Win32::{
     },
     UI::{
         Accessibility::{
-            CUIAutomation, IUIAutomation, IUIAutomationElement, UIA_DocumentControlTypeId,
-            UIA_EditControlTypeId,
+            CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTextPattern,
+            IUIAutomationValuePattern, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
+            UIA_IsReadOnlyAttributeId, UIA_TextPatternId, UIA_ValuePatternId,
         },
         Input::KeyboardAndMouse::*,
         WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
@@ -61,11 +62,31 @@ fn events(text: &str) -> Vec<INPUT> {
         .collect()
 }
 
-pub fn send(target: usize, text: &str, enabled: impl Fn() -> bool) -> bool {
-    if target == 0 || text.trim().is_empty() || text.encode_utf16().count() > 4096 {
+// Keep the original COM element alive on its own thread. Never substitute
+// a different edit control, even inside the same browser window.
+fn writable(field: &IUIAutomationElement) -> windows::core::Result<bool> {
+    // SAFETY: only called in with_field's MTA, using the matching UIA pattern IDs.
+    unsafe {
+        if let Ok(value) =
+            field.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+        {
+            return Ok(!value.CurrentIsReadOnly()?.as_bool());
+        }
+        let pattern = field.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)?;
+        let attribute = pattern
+            .DocumentRange()?
+            .GetAttributeValue(UIA_IsReadOnlyAttributeId)?;
+        Ok(!bool::try_from(&attribute)?)
+    }
+}
+
+fn with_field(
+    target: usize,
+    run: impl FnOnce(&IUIAutomation, &IUIAutomationElement) -> windows::core::Result<bool>,
+) -> bool {
+    if target == 0 {
         return false;
     }
-    let start = Instant::now();
     // SAFETY: a dedicated thread owns this MTA. All COM references drop before uninitialization.
     unsafe {
         if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
@@ -86,28 +107,89 @@ pub fn send(target: usize, text: &str, enabled: impl Fn() -> bool) -> bool {
             if !eligible(&field)? {
                 return Ok(false);
             }
-            let input = events(text);
-            while keys_down() {
-                if start.elapsed() > Duration::from_secs(2) || foreground() != target {
-                    return Ok(false);
-                }
-                std::thread::sleep(Duration::from_millis(15));
-            }
-            let current = automation.GetFocusedElement()?;
-            if !automation.CompareElements(&field, &current)?.as_bool()
-                || !eligible(&current)?
-                || start.elapsed() > Duration::from_secs(2)
-                || !enabled()
-                || keys_down()
-                || foreground() != target
-            {
-                return Ok(false);
-            }
-            Ok(SendInput(&input, std::mem::size_of::<INPUT>() as i32) as usize == input.len())
+            run(&automation, &field)
         })();
         CoUninitialize();
         result.unwrap_or(false)
     }
+}
+
+fn type_text(
+    target: usize,
+    automation: &IUIAutomation,
+    field: &IUIAutomationElement,
+    text: &str,
+    automatic: bool,
+    enabled: impl Fn() -> bool,
+) -> windows::core::Result<bool> {
+    if text.trim().is_empty() || text.encode_utf16().count() > 4096 {
+        return Ok(false);
+    }
+    let start = Instant::now();
+    // SAFETY: with_field owns both COM references and input lives through SendInput.
+    unsafe {
+        let input = events(text);
+        while keys_down() {
+            if start.elapsed() > Duration::from_secs(2) || foreground() != target {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        let current = automation.GetFocusedElement()?;
+        if !automation.CompareElements(field, &current)?.as_bool()
+            || !eligible(&current)?
+            || (automatic && !writable(&current)?)
+            || start.elapsed() > Duration::from_secs(2)
+            || !enabled()
+            || keys_down()
+            || foreground() != target
+        {
+            return Ok(false);
+        }
+        Ok(SendInput(&input, std::mem::size_of::<INPUT>() as i32) as usize == input.len())
+    }
+}
+
+pub fn send(target: usize, text: &str, enabled: impl Fn() -> bool) -> bool {
+    with_field(target, |automation, field| {
+        type_text(target, automation, field, text, false, enabled)
+    })
+}
+
+pub fn wait_for_transcript(
+    target: usize,
+    requested: Instant,
+    receive: std::sync::mpsc::Receiver<(Instant, zeroize::Zeroizing<String>)>,
+    enabled: impl Fn() -> bool,
+) -> bool {
+    use std::sync::mpsc::RecvTimeoutError;
+    with_field(target, |automation, field| {
+        if !writable(field)? || requested.elapsed() > Duration::from_secs(2) {
+            return Ok(false);
+        }
+        loop {
+            match receive.recv_timeout(Duration::from_millis(250)) {
+                Ok((ready, text)) => {
+                    // A blocked accessibility provider must never type a stale result.
+                    let fresh = || enabled() && ready.elapsed() < Duration::from_secs(2);
+                    return type_text(target, automation, field, &text, true, fresh);
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(false),
+                Err(RecvTimeoutError::Timeout) => {
+                    if !enabled() || foreground() != target {
+                        return Ok(false);
+                    }
+                    // SAFETY: both elements belong to this worker's active MTA.
+                    unsafe {
+                        let current = automation.GetFocusedElement()?;
+                        if !automation.CompareElements(field, &current)?.as_bool() {
+                            return Ok(false);
+                        }
+                    }
+                }
+            }
+        }
+    })
 }
 
 #[cfg(test)]

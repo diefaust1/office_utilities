@@ -43,6 +43,12 @@ fn main() {
         .manage(dictation::model::Model::default())
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            desktop::overlay::set_overlay,
+            #[cfg(windows)]
+            desktop::overlay::overlay_action,
+            #[cfg(windows)]
+            desktop::overlay::complete_overlay,
             desktop::configure_desktop,
             desktop::hide_to_tray,
             desktop::indicator_status,

@@ -1,5 +1,7 @@
 #[cfg(windows)]
 mod insertion;
+#[cfg(windows)]
+pub mod overlay;
 use crate::dictation::Recorder;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
@@ -16,6 +18,8 @@ const INSERT_KEY: &str = "Ctrl+Alt+I";
 #[derive(Default)]
 pub struct Desktop {
     enabled: AtomicBool,
+    #[cfg(windows)]
+    overlay: overlay::Overlay,
     insert: AtomicBool,
     revision: AtomicU64,
     display: Mutex<Display>,
@@ -40,6 +44,18 @@ impl Display {
 }
 pub fn enabled(app: &AppHandle) -> bool {
     app.state::<Desktop>().enabled.load(SeqCst)
+}
+
+pub fn overlay_enabled(app: &AppHandle) -> bool {
+    #[cfg(windows)]
+    {
+        app.state::<Desktop>().overlay.active.load(SeqCst)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
 }
 
 fn restore(app: &AppHandle) {
@@ -179,7 +195,7 @@ fn show_indicator(app: &AppHandle) -> Result<(), String> {
 fn clear_display(app: &AppHandle) {
     app.state::<Desktop>().revision.fetch_add(1, SeqCst);
     *app.state::<Desktop>().display.lock().unwrap() = Display::default();
-    if app.state::<Recorder>().indicator().is_none() {
+    if !overlay_enabled(app) && app.state::<Recorder>().indicator().is_none() {
         if let Some(window) = app.get_webview_window("indicator") {
             let _ = window.hide();
         }
@@ -200,7 +216,7 @@ fn notice(app: &AppHandle, message: &'static str, pending: Option<String>) {
     let _ = show_indicator(app);
 }
 pub fn finish(app: &AppHandle, success: bool, error: bool) {
-    if enabled(app) {
+    if enabled(app) || overlay_enabled(app) {
         notice(
             app,
             if error {
@@ -221,12 +237,13 @@ pub fn finish(app: &AppHandle, success: bool, error: bool) {
 pub fn indicator_status(
     app: AppHandle,
     window: tauri::WebviewWindow,
-) -> Option<(&'static str, u32)> {
+) -> Option<(&'static str, u32, bool)> {
     if window.label() != "indicator" {
         return None;
     }
-    if let Some(current) = app.state::<Recorder>().indicator() {
-        return Some(current);
+    let active = overlay_enabled(&app);
+    if let Some((phase, time)) = app.state::<Recorder>().indicator() {
+        return Some((phase, time, active));
     }
     let message = app
         .state::<Desktop>()
@@ -234,10 +251,17 @@ pub fn indicator_status(
         .lock()
         .unwrap()
         .message(Instant::now());
+    if active {
+        #[cfg(windows)]
+        if let Some(status) = overlay::pending_status(&app) {
+            return Some((status, 0, true));
+        }
+        return Some((message.unwrap_or("Ready"), 0, true));
+    }
     if message.is_none() && window.is_visible().unwrap_or(false) {
         let _ = window.hide();
     }
-    message.map(|m| (m, 0))
+    message.map(|m| (m, 0, false))
 }
 
 #[tauri::command]

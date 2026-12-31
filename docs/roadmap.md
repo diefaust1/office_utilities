@@ -1,8 +1,8 @@
 # Office Utilities roadmap
 
-**Current milestone — Phase 3.5 implemented on `dev`.** Offline dictation defaults to Mixed German/English with the multilingual Whisper Small model.
+**Current milestone — Phase 3.6 implemented on `dev`.** The Windows Active Overlay can type into a supported field and keeps a copy in the current transcript.
 
-**Next step** — Check physical microphone behavior, tray actions and insertion with a disposable local document on Windows. Phase 4 covers test cover sheets.
+**Next step** — Check physical microphone behavior and compatibility with browser editors and chat fields on Windows. Phase 4 covers test cover sheets.
 
 ## Phase 1 · Foundation
 
@@ -74,6 +74,15 @@ Windows shortcut registration was checked in the compiled application. Automated
 - [x] Let users explicitly save or forget vocabulary hints on this device.
 
 Synthetic speech tests covered switching languages after a pause and using German nouns in an English sentence. Individual terms were more accurate with vocabulary hints. Real microphone accuracy still needs checking.
+
+### 3.6 · Active Overlay on Windows
+
+- [x] Add an optional draggable, always-on-top bar with Dictate, Stop, processing status and close controls.
+- [x] Reuse microphone settings, local Whisper Small and spoken formatting while the editor is minimized.
+- [x] Append each completed paragraph to the current draft before attempting automatic insertion.
+- [x] Recheck the original editable field and use the draft if focus changes or the target is unsupported.
+
+A Windows smoke test used synthetic audio in a temporary build with a disposable text box. Both button clicks preserved focus. The first result reached the box. Switching fields during the next transcription prevented insertion and both paragraphs remained in the draft.
 
 ## Phase 4 · Test cover sheets
 

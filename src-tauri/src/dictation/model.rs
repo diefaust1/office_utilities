@@ -327,6 +327,8 @@ mod tests {
             vocabulary: "microphone, family".into(),
             live: true,
             from_file: false,
+            #[cfg(windows)]
+            overlay_id: None,
             silence_seconds: 5,
         };
         for ext in ["wav", "mp3", "ogg", "flac", "m4a"] {

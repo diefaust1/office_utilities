@@ -9,10 +9,12 @@ function Workspace() {
   return <Dictation text={text} setText={setText} />;
 }
 
+let dispatchOverlay: (event: { payload: number }) => void;
 let dispatchDesktop: () => void;
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (_event, listener) => {
-    dispatchDesktop = listener;
+    if (_event === "overlay-request") dispatchOverlay = listener;
+    else dispatchDesktop = listener;
     return vi.fn();
   }),
 }));
@@ -22,6 +24,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   localStorage.clear();
   vi.resetAllMocks();
 });
@@ -51,6 +54,8 @@ function mockDesktop(installed = true, autoPaused = false) {
             paused,
             preview: "Preview only",
           };
+        case "complete_overlay":
+        case "set_overlay":
         case "configure_desktop":
         case "offer_insertion":
         case "hide_to_tray":
@@ -283,3 +288,45 @@ it.each(["auto", "en"])(
     );
   },
 );
+
+it("appends every overlay result and only sends the new paragraph for insertion", async () => {
+  vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+  mockDesktop();
+  const user = userEvent.setup();
+  const view = render(<Workspace />);
+  await screen.findByText("Ready offline");
+  const draft = screen.getByRole("textbox", { name: "Transcript" });
+  await user.type(draft, "Existing");
+  await user.click(screen.getByText("Activate overlay"));
+  expect(invoke).toHaveBeenCalledWith("set_overlay", { active: true });
+  await act(async () => dispatchOverlay({ payload: 7 }));
+  expect(invoke).toHaveBeenCalledWith(
+    "record_dictation",
+    expect.objectContaining({
+      settings: expect.objectContaining({
+        overlayId: 7,
+        language: "mixed",
+        fromFile: false,
+      }),
+    }),
+  );
+  await user.click(await screen.findByText("Stop and transcribe"));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("complete_overlay", {
+      id: 7,
+      text: "Guten Morgen",
+    }),
+  );
+  expect((draft as HTMLTextAreaElement).value).toBe("Existing\n\nGuten Morgen");
+  await act(async () => dispatchOverlay({ payload: 8 }));
+  await user.click(await screen.findByText("Discard"));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("complete_overlay", {
+      id: 8,
+      text: null,
+    }),
+  );
+  expect((draft as HTMLTextAreaElement).value).toBe("Existing\n\nGuten Morgen");
+  view.unmount();
+  expect(invoke).toHaveBeenCalledWith("set_overlay", { active: false });
+});
